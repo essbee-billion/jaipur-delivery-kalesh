@@ -64,15 +64,17 @@
       this.nitro = 100;
       this.shieldTimer = 0;
       this.invulnTimer = 0;
+      this.graceTimer = 0;
 
       this.chappals = 4;
       this.bombs = 2;
       this.hornCd = 0;
     }
 
-    update(dt, input, buildings, worldW, worldH) {
+    update(dt, input, buildings, worldW, worldH, landmarks) {
       if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      if (this.graceTimer > 0) this.graceTimer = Math.max(0, this.graceTimer - dt);
       if (this.hornCd > 0) this.hornCd = Math.max(0, this.hornCd - dt);
 
       const nitroActive = input.nitro && this.nitro > 4 && (input.up || Math.abs(this.speed) > 40);
@@ -111,11 +113,71 @@
       this.y += this.vy * dt;
       this.resolveBuildings(buildings, false);
 
+      // Keep out of Man Sagar Lake water (3650, 780)
+      const lx = (this.x - 3650) / 335;
+      const ly = (this.y - 780) / 225;
+      const lDist = Math.hypot(lx, ly);
+      if (lDist < 1 && lDist > 0.001) {
+        this.x = 3650 + (lx / lDist) * 335;
+        this.y = 780 + (ly / lDist) * 225;
+        this.speed *= 0.6;
+      }
+
+      // Resolve solid landmark monument footprints & Chaupar roundabout fountains
+      if (landmarks) {
+        for (let i = 0; i < landmarks.length; i++) {
+          const lm = landmarks[i];
+          if (lm.type === 'patrika' || lm.type === 'palace_lake') continue;
+          const isFountain = lm.type === 'chaupar' || lm.type === 'circle';
+          const minR = isFountain ? 38 : 54;
+          const dx = this.x - lm.x;
+          const dy = this.y - lm.y;
+          const d = Math.hypot(dx, dy);
+          if (d < minR && d > 0.001) {
+            this.x = lm.x + (dx / d) * minR;
+            this.y = lm.y + (dy / d) * minR;
+            this.speed *= 0.72;
+          }
+        }
+      }
+
       // World boundaries
       this.x = Math.max(80, Math.min(worldW - 80, this.x));
       this.y = Math.max(80, Math.min(worldH - 80, this.y));
 
       return nitroActive;
+    }
+
+    syncMesh3D(dt, input, nitroActive) {
+      if (!this.mesh3d) return;
+      const { root, bodyGrp, rearW, frontW, shieldMesh, flameMesh } = this.mesh3d;
+      root.position.set(this.x, 0, this.y);
+      root.rotation.y = -this.angle;
+
+      // Dynamic banking into turns & subtle wheelie under Nitro
+      const steerInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      const speedRatio = Math.min(1.2, Math.abs(this.speed) / this.cfg.maxSpeed);
+      const targetLean = steerInput * 0.28 * speedRatio;
+      const targetPitch = nitroActive ? 0.14 : (input.down ? -0.08 : 0);
+      bodyGrp.rotation.x += (targetLean - bodyGrp.rotation.x) * Math.min(1, 12 * dt);
+      bodyGrp.rotation.z += (targetPitch - bodyGrp.rotation.z) * Math.min(1, 10 * dt);
+
+      // Spin wheels
+      const spin = (this.speed * dt) / 5.5;
+      rearW.rotation.z -= spin;
+      frontW.rotation.z -= spin;
+
+      // Shield & Nitro Flame
+      shieldMesh.visible = this.shieldTimer > 0;
+      if (shieldMesh.visible) shieldMesh.rotation.y += 2.5 * dt;
+
+      flameMesh.visible = !!nitroActive;
+      if (nitroActive) {
+        flameMesh.scale.set(1, 0.8 + Math.random() * 0.5, 1);
+      }
+
+      // Invulnerability blink
+      bodyGrp.visible = this.invulnTimer <= 0 || Math.floor(this.invulnTimer * 14) % 2 === 0;
     }
 
     resolveBuildings(buildings, isX) {
@@ -133,62 +195,6 @@
           this.speed *= 0.65;
         }
       }
-    }
-
-    draw(ctx) {
-      ctx.save();
-      ctx.translate(this.x, this.y);
-      ctx.rotate(this.angle);
-
-      // Shield aura
-      if (this.shieldTimer > 0) {
-        ctx.strokeStyle = 'rgba(245, 197, 24, 0.85)';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(0, 0, 28, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.4)';
-      ctx.beginPath();
-      ctx.ellipse(2, 4, 20, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Scooter / Bike Chassis
-      ctx.fillStyle = this.invulnTimer > 0 && Math.floor(this.invulnTimer * 16) % 2 === 0 ? '#ffffff' : this.cfg.color;
-      ctx.beginPath();
-      ctx.roundRect(-18, -8, 36, 16, 6);
-      ctx.fill();
-
-      // Delivery Bag on back
-      ctx.fillStyle = this.cfg.accent;
-      ctx.fillRect(-16, -7, 13, 14);
-      ctx.strokeStyle = this.cfg.color;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-16, -7, 13, 14);
-
-      // Rider Helmet
-      ctx.fillStyle = '#161210';
-      ctx.beginPath();
-      ctx.arc(2, 0, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = this.cfg.color;
-      ctx.beginPath();
-      ctx.arc(4, 0, 4, -0.8, 0.8);
-      ctx.fill();
-
-      // Headlight beam
-      ctx.fillStyle = 'rgba(255, 248, 200, 0.25)';
-      ctx.beginPath();
-      ctx.moveTo(18, -4);
-      ctx.lineTo(68, -22);
-      ctx.lineTo(68, 22);
-      ctx.lineTo(18, 4);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
     }
   }
 
@@ -277,17 +283,14 @@
         this.toNode = choices[Math.floor(Math.random() * choices.length)];
       }
 
-      // Rival riders occasionally veer slightly toward player if close
+      // Rival riders occasionally veer slightly toward moving player; all traffic brakes for stationary rider
       let desiredAngle = Math.atan2(dy, dx);
       let speedMult = 1.0;
       const pd = Math.hypot(player.x - this.x, player.y - this.y);
-      if (this.type === 'rival') {
-        if (pd < 240 && player.invulnTimer <= 0) {
-          desiredAngle = Math.atan2(player.y - this.y, player.x - this.x);
-        }
-      } else if (pd < 110 && Math.abs(player.speed) < 35) {
-        // Non-rival traffic slows down / honks instead of repeatedly ramming a parked rider
-        speedMult = 0.25;
+      if (pd < 120 && Math.abs(player.speed) < 35) {
+        speedMult = 0;
+      } else if (this.type === 'rival' && pd < 240 && player.invulnTimer <= 0 && Math.abs(player.speed) > 25) {
+        desiredAngle = Math.atan2(player.y - this.y, player.x - this.x);
       }
 
       this.angle = desiredAngle;
@@ -295,69 +298,16 @@
       this.y += Math.sin(this.angle) * this.baseSpeed * speedMult * dt;
     }
 
+    syncMesh3D() {
+      if (!this.mesh3d) return;
+      this.mesh3d.position.set(this.x, this.stunTimer > 0 ? Math.abs(Math.sin(this.stunTimer * 14)) * 10 : 0, this.y);
+      this.mesh3d.rotation.y = -this.angle;
+    }
+
     knockback(fx, fy, duration) {
       this.stunTimer = duration;
       this.vx = fx;
       this.vy = fy;
-    }
-
-    draw(ctx) {
-      ctx.save();
-      ctx.translate(this.x, this.y);
-      ctx.rotate(this.angle);
-
-      if (this.type === 'auto') {
-        // Classic Indian Auto-Rickshaw (Green & Yellow)
-        ctx.fillStyle = '#2a9d8f';
-        ctx.beginPath();
-        ctx.roundRect(-17, -10, 34, 20, 6);
-        ctx.fill();
-        ctx.fillStyle = '#f5c518';
-        ctx.fillRect(-15, -8, 22, 16);
-        ctx.fillStyle = '#161210';
-        ctx.fillRect(8, -7, 6, 14);
-      } else if (this.type === 'bus') {
-        // JCTSL Jaipur City Bus
-        ctx.fillStyle = '#e63946';
-        ctx.beginPath();
-        ctx.roundRect(-29, -13, 58, 26, 5);
-        ctx.fill();
-        ctx.fillStyle = '#f6e3c5';
-        ctx.fillRect(-24, -10, 46, 20);
-        ctx.fillStyle = '#1d3557';
-        ctx.fillRect(16, -9, 10, 18);
-      } else if (this.type === 'suv') {
-        ctx.fillStyle = '#2b2d42';
-        ctx.beginPath();
-        ctx.roundRect(-22, -11, 44, 22, 5);
-        ctx.fill();
-        ctx.fillStyle = '#8d99ae';
-        ctx.fillRect(-12, -8, 24, 16);
-      } else if (this.type === 'rival') {
-        ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.roundRect(-16, -7, 32, 14, 5);
-        ctx.fill();
-        ctx.fillStyle = '#161210';
-        ctx.beginPath();
-        ctx.arc(2, 0, 6, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Stray Cow
-        ctx.fillStyle = '#f8f9fa';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 14, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#343a40';
-        ctx.beginPath();
-        ctx.arc(-4, 2, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#e9c46a';
-        ctx.fillRect(11, -5, 4, 2);
-        ctx.fillRect(11, 3, 4, 2);
-      }
-
-      ctx.restore();
     }
   }
 

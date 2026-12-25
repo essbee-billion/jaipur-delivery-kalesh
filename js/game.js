@@ -1,11 +1,12 @@
-// Main Game Loop, Order Dispatch, Weapons, Minimap & UI Controller
+// Main 3D Game Loop, Order Dispatch, Weapons, Minimap & UI Controller
 (function () {
   const MapRef = window.JaipurMap;
   const Sound = window.SoundEngine;
+  const World3D = window.World3D;
   const { Player, TrafficUnit } = window.GameEntities;
 
   const canvas = document.getElementById('game-canvas');
-  const ctx = canvas.getContext('2d');
+  const world3d = new World3D(canvas, MapRef);
   const miniCanvas = document.getElementById('minimap-canvas');
   const miniCtx = miniCanvas.getContext('2d');
   const fullMapCanvas = document.getElementById('fullmap-canvas');
@@ -17,6 +18,11 @@
   const pauseModal = document.getElementById('pause-modal');
   const fullmapModal = document.getElementById('fullmap-modal');
   const gameoverModal = document.getElementById('gameover-modal');
+
+  // Create floating 3D-projected popup layer
+  const popupLayer = document.createElement('div');
+  popupLayer.className = 'floating-popups';
+  hud.appendChild(popupLayer);
 
   const els = {
     bestScore: document.getElementById('start-best-score'),
@@ -63,12 +69,11 @@
   let kaleshCount = 0;
   let bestScore = parseInt(localStorage.getItem('jaipur_kalesh_best') || '0', 10);
 
-  let camX = 2400;
-  let camY = 1750;
   let shakeTimer = 0;
   let shakeMag = 0;
   let gameTime = 0;
   let lastFrame = performance.now();
+  const projVec = new THREE.Vector3();
 
   const input = {
     up: false,
@@ -80,15 +85,10 @@
 
   els.bestScore.textContent = `BEST: ₹${bestScore}`;
 
-  // Resize canvas cleanly
-  function handleResize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(window.innerWidth * dpr);
-    canvas.height = Math.floor(window.innerHeight * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  window.addEventListener('resize', handleResize);
-  handleResize();
+  // Resize WebGL viewport cleanly
+  window.addEventListener('resize', () => {
+    world3d.resize();
+  });
 
   // Automatic Device Detection (Phone / Tablet / Desktop) + Manual Override
   const touchControlsEl = document.getElementById('touch-controls');
@@ -133,8 +133,8 @@
     }
     if (controlsStripEl) {
       controlsStripEl.innerHTML = touchActive
-        ? '<span><b>◀ / ▶</b> Steer</span><span><b>RACE / BRAKE</b> Drive</span><span><b>☕ NITRO</b> Boost</span><span><b>Tap Icons</b> Chappal / Bomb / Horn</span>'
-        : '<span><b>WASD / Arrows</b> Drive</span><span><b>Shift</b> Chai Nitro</span><span><b>Space / H</b> Horn</span><span><b>E / Click</b> Chappal</span><span><b>Q / R-Click</b> Sutli Bomb</span><span><b>M</b> Jaipur Map</span>';
+        ? '<span><b>◀ / ▶</b> Steer</span><span><b>RACE / BRAKE</b> Drive</span><span><b>☕ NITRO</b> Boost</span><span><b>Tap Icons</b> Chappal / Bomb / Horn</span><span><b>🎥</b> 3D Cam</span>'
+        : '<span><b>WASD / Arrows</b> Drive</span><span><b>Shift</b> Chai Nitro</span><span><b>Space / H</b> Horn</span><span><b>E / Click</b> Chappal</span><span><b>Q / R-Click</b> Sutli Bomb</span><span><b>C</b> 3D Cam</span><span><b>M</b> Jaipur Map</span>';
     }
   }
 
@@ -176,26 +176,49 @@
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = (0.3 + Math.random() * 0.9) * speed;
+      const mesh3d = world3d.createParticleMesh(color);
+      mesh3d.position.set(x, 12, y);
       particles.push({
         x,
         y,
+        zHeight: 12 + Math.random() * 8,
+        vz: 40 + Math.random() * 90,
         vx: Math.cos(a) * s,
         vy: Math.sin(a) * s,
         life: 0.4 + Math.random() * 0.4,
         maxLife: 0.8,
-        r: 3 + Math.random() * 5,
-        color
+        mesh3d
       });
     }
   }
 
   function addFloatingText(x, y, text, color) {
-    floatingTexts.push({ x, y, text, color, life: 1.1 });
+    const el = document.createElement('div');
+    el.className = 'floating-popup';
+    el.textContent = text;
+    el.style.color = color;
+    popupLayer.appendChild(el);
+    floatingTexts.push({ x, y, height: 34, life: 1.15, maxLife: 1.15, el });
   }
 
   function triggerShake(mag, dur) {
     shakeMag = Math.max(shakeMag, mag);
     shakeTimer = Math.max(shakeTimer, dur);
+  }
+
+  function clearDynamic3D() {
+    if (player && player.mesh3d) {
+      world3d.removeMesh(player.mesh3d.root);
+    }
+    for (const t of traffic) world3d.removeMesh(t.mesh3d);
+    for (const c of chappals) world3d.removeMesh(c.mesh3d);
+    for (const b of bombs) world3d.removeMesh(b.mesh3d);
+    for (const p of pickups) world3d.removeMesh(p.mesh3d);
+    for (const pt of particles) world3d.removeMesh(pt.mesh3d);
+    for (const hr of hornRings) world3d.removeMesh(hr.mesh3d);
+    for (const ft of floatingTexts) {
+      if (ft.el && ft.el.parentNode) ft.el.remove();
+    }
   }
 
   function createOrder() {
@@ -226,6 +249,7 @@
     if (!activeOrder || !player) return;
     const target = activeOrder.mode === 'pickup' ? activeOrder.pickup : activeOrder.dropoff;
     gpsPath = MapRef.findRoadPath(player.x, player.y, target.x, target.y);
+    world3d.updateGpsPath(gpsPath, { x: target.x, y: target.y, mode: activeOrder.mode });
   }
 
   function spawnTraffic(count) {
@@ -238,7 +262,9 @@
       const type = types[Math.floor(Math.random() * types.length)];
       const flip = Math.random() > 0.5;
       const unit = new TrafficUnit(type, flip ? edge[0] : edge[1], flip ? edge[1] : edge[0], MapRef);
-      if (player && Math.hypot(unit.x - player.x, unit.y - player.y) < 360) continue;
+      if (player && Math.hypot(unit.x - player.x, unit.y - player.y) < 380) continue;
+      unit.mesh3d = world3d.createTrafficMesh(unit.type, unit.color);
+      unit.syncMesh3D();
       traffic.push(unit);
     }
   }
@@ -251,22 +277,28 @@
       const na = MapRef.NODES[edge[0]];
       const nb = MapRef.NODES[edge[1]];
       const t = 0.2 + Math.random() * 0.6;
-      pickups.push({
-        x: na.x + (nb.x - na.x) * t,
-        y: na.y + (nb.y - na.y) * t,
-        kind: kinds[Math.floor(Math.random() * kinds.length)],
-        bob: Math.random() * Math.PI * 2
-      });
+      const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const mesh3d = world3d.createPickupMesh(kind);
+      const px = na.x + (nb.x - na.x) * t;
+      const py = na.y + (nb.y - na.y) * t;
+      mesh3d.position.set(px, 0, py);
+      pickups.push({ x: px, y: py, kind, bob: Math.random() * Math.PI * 2, mesh3d });
     }
   }
 
   function startGame() {
     Sound.init();
+    clearDynamic3D();
+
     const startNode = MapRef.NODES.badiChaupar;
-    player = new Player(selectedRider, startNode.x, startNode.y);
-    player.invulnTimer = 2.5;
-    camX = player.x - window.innerWidth / 2;
-    camY = player.y - window.innerHeight / 2;
+    player = new Player(selectedRider, startNode.x + 22, startNode.y - 54);
+    player.graceTimer = 2.5;
+    player.mesh3d = world3d.createPlayerMesh(player.cfg);
+    player.syncMesh3D(0, input, false);
+
+    // Snap chase camera cleanly behind player at Badi Chaupar
+    world3d.camPos.set(player.x - Math.cos(player.angle) * 148, 76, player.y - Math.sin(player.angle) * 148);
+    world3d.camLook.set(player.x + Math.cos(player.angle) * 72, 18, player.y + Math.sin(player.angle) * 72);
 
     money = 0;
     deliveries = 0;
@@ -294,7 +326,7 @@
     hud.classList.remove('hidden');
 
     state = 'playing';
-    pushFeed('Shift started at Badi Chaupar! Ride safe (or not).');
+    pushFeed('3D Shift started at Badi Chaupar! Ride safe (or not).');
   }
 
   // Actions: Chappal, Sutli Bomb, Horn
@@ -303,7 +335,6 @@
     player.chappals--;
     Sound.playChappal();
 
-    // Aim toward nearest traffic in front or player facing direction
     let bestAngle = player.angle;
     let bestD = 380;
     for (const t of traffic) {
@@ -314,32 +345,40 @@
       }
     }
 
+    const cx = player.x + Math.cos(bestAngle) * 20;
+    const cy = player.y + Math.sin(bestAngle) * 20;
+    const mesh3d = world3d.createChappalMesh();
+    mesh3d.position.set(cx, 18, cy);
+
     chappals.push({
-      x: player.x + Math.cos(bestAngle) * 20,
-      y: player.y + Math.sin(bestAngle) * 20,
+      x: cx,
+      y: cy,
       vx: Math.cos(bestAngle) * 680,
       vy: Math.sin(bestAngle) * 680,
       rot: 0,
-      life: 1.4
+      life: 1.4,
+      mesh3d
     });
   }
 
   function dropSutliBomb() {
     if (state !== 'playing' || !player || player.bombs <= 0) return;
     player.bombs--;
-    bombs.push({
-      x: player.x - Math.cos(player.angle) * 14,
-      y: player.y - Math.sin(player.angle) * 14,
-      fuse: 0.95
-    });
-    addFloatingText(player.x, player.y - 24, 'SUTLI LIT!', '#5eead4');
+    const bx = player.x - Math.cos(player.angle) * 14;
+    const by = player.y - Math.sin(player.angle) * 14;
+    const mesh3d = world3d.createBombMesh();
+    mesh3d.position.set(bx, 0, by);
+    bombs.push({ x: bx, y: by, fuse: 0.95, mesh3d });
+    addFloatingText(player.x, player.y, 'SUTLI LIT!', '#5eead4');
   }
 
   function honkHorn() {
     if (state !== 'playing' || !player || player.hornCd > 0) return;
     player.hornCd = 2.2 * player.cfg.cooldownMult;
     Sound.playHorn();
-    hornRings.push({ x: player.x, y: player.y, r: 20, maxR: 220, life: 0.45 });
+    const mesh3d = world3d.createHornRingMesh();
+    mesh3d.position.set(player.x, 2.5, player.y);
+    hornRings.push({ x: player.x, y: player.y, r: 20, maxR: 220, life: 0.45, mesh3d });
 
     for (const t of traffic) {
       const d = Math.hypot(t.x - player.x, t.y - player.y);
@@ -348,7 +387,7 @@
         const force = t.type === 'cow' ? 320 : 210;
         t.knockback(Math.cos(a) * force, Math.sin(a) * force, 0.7);
         if (t.type === 'cow') {
-          addFloatingText(t.x, t.y - 16, 'MOO!', '#ffffff');
+          addFloatingText(t.x, t.y, 'MOO!', '#ffffff');
         }
       }
     }
@@ -378,26 +417,19 @@
       return;
     }
 
-    const nitroActive = player.update(dt, input, MapRef.BUILDINGS, MapRef.WORLD_WIDTH, MapRef.WORLD_HEIGHT);
+    const nitroActive = player.update(dt, input, MapRef.BUILDINGS, MapRef.WORLD_WIDTH, MapRef.WORLD_HEIGHT, MapRef.LANDMARKS);
+    player.syncMesh3D(dt, input, nitroActive);
     Sound.updateEngine(Math.abs(player.speed) / player.cfg.maxSpeed, true);
 
     if (nitroActive && Math.random() < 0.7) {
       spawnParticles(
         player.x - Math.cos(player.angle) * 18,
         player.y - Math.sin(player.angle) * 18,
-        '#f4a261',
-        2,
+        0xff9f1c,
+        1,
         110
       );
     }
-
-    // Smooth spring camera with velocity lookahead
-    const lookX = player.vx * 0.16;
-    const lookY = player.vy * 0.16;
-    const targetCamX = player.x + lookX - window.innerWidth / 2;
-    const targetCamY = player.y + lookY - window.innerHeight / 2;
-    camX += (targetCamX - camX) * Math.min(1, 8 * dt);
-    camY += (targetCamY - camY) * Math.min(1, 8 * dt);
 
     if (shakeTimer > 0) {
       shakeTimer = Math.max(0, shakeTimer - dt);
@@ -420,15 +452,14 @@
       } else {
         const target = activeOrder.mode === 'pickup' ? activeOrder.pickup : activeOrder.dropoff;
         const dist = Math.hypot(player.x - target.x, player.y - target.y);
-        if (dist < 92) {
+        if (dist < 96) {
           if (activeOrder.mode === 'pickup') {
             activeOrder.mode = 'dropoff';
             Sound.playPickup();
             pushFeed(`Picked up ${activeOrder.title}! Rush to ${activeOrder.dropoff.name}!`);
-            addFloatingText(player.x, player.y - 28, 'PARCEL PICKED UP!', '#f4a261');
+            addFloatingText(player.x, player.y, 'PARCEL PICKED UP!', '#f4a261');
             updateGps();
           } else {
-            // Delivered!
             const timeBonus = Math.round(activeOrder.timer * 2.5);
             const earned = Math.round((activeOrder.reward + timeBonus) * combo * player.cfg.tipMult);
             money += earned;
@@ -437,7 +468,7 @@
             bestCombo = Math.max(bestCombo, combo);
             player.hp = Math.min(player.maxHp, player.hp + 12);
             Sound.playCash();
-            addFloatingText(player.x, player.y - 32, `+₹${earned}!`, '#5eead4');
+            addFloatingText(player.x, player.y, `+₹${earned}!`, '#5eead4');
             pushFeed(`Delivered to ${activeOrder.dropoff.name}! Earned ₹${earned} (x${combo - 1 || 1})`);
             createOrder();
           }
@@ -449,6 +480,7 @@
     for (let i = 0; i < traffic.length; i++) {
       const t = traffic[i];
       t.update(dt, MapRef, player);
+      t.syncMesh3D();
       const d = Math.hypot(player.x - t.x, player.y - t.y);
       if (d < player.radius + t.radius) {
         if (player.shieldTimer > 0 || nitroActive) {
@@ -457,8 +489,8 @@
           kaleshCount++;
           triggerShake(5, 0.15);
           Sound.playCrash();
-          addFloatingText(t.x, t.y - 20, 'SMASH!', '#f5c518');
-        } else if (player.invulnTimer <= 0) {
+          addFloatingText(t.x, t.y, 'SMASH!', '#f5c518');
+        } else if (player.invulnTimer <= 0 && player.graceTimer <= 0) {
           const dmg = t.type === 'bus' ? 22 : t.type === 'suv' ? 16 : 12;
           player.hp = Math.max(0, player.hp - dmg);
           player.invulnTimer = 1.8;
@@ -469,8 +501,8 @@
           kaleshCount++;
           triggerShake(8, 0.22);
           Sound.playCrash();
-          spawnParticles(player.x, player.y, '#e63946', 12, 180);
-          addFloatingText(player.x, player.y - 24, `-${dmg} HP!`, '#e63946');
+          spawnParticles(player.x, player.y, 0xe63946, 12, 180);
+          addFloatingText(player.x, player.y, `-${dmg} HP!`, '#e63946');
           if (player.hp <= 0) {
             const msg = t.type === 'cow'
               ? 'Customer left 1★: "Bhaiya Pink City mein cow se takra gaye."'
@@ -489,6 +521,8 @@
       c.y += c.vy * dt;
       c.rot += 18 * dt;
       c.life -= dt;
+      c.mesh3d.position.set(c.x, 18 + Math.sin(c.life * 8) * 5, c.y);
+      c.mesh3d.rotation.y = c.rot;
       let hit = false;
       for (const t of traffic) {
         if (Math.hypot(c.x - t.x, c.y - t.y) < t.radius + 14) {
@@ -496,24 +530,28 @@
           kaleshCount++;
           money += 25;
           Sound.playCrash();
-          spawnParticles(c.x, c.y, '#f5c518', 10, 160);
-          addFloatingText(t.x, t.y - 20, 'CHAPPAL HIT! +₹25', '#f5c518');
+          spawnParticles(c.x, c.y, 0xf5c518, 10, 160);
+          addFloatingText(t.x, t.y, 'CHAPPAL HIT! +₹25', '#f5c518');
           hit = true;
           break;
         }
       }
-      if (hit || c.life <= 0) chappals.splice(i, 1);
+      if (hit || c.life <= 0) {
+        world3d.removeMesh(c.mesh3d);
+        chappals.splice(i, 1);
+      }
     }
 
     // Sutli Bombs
     for (let i = bombs.length - 1; i >= 0; i--) {
       const b = bombs[i];
       b.fuse -= dt;
+      b.mesh3d.scale.setScalar(1 + Math.sin(b.fuse * 26) * 0.16);
       if (b.fuse <= 0) {
         Sound.playExplosion();
         triggerShake(12, 0.3);
-        spawnParticles(b.x, b.y, '#ff9f1c', 26, 280);
-        spawnParticles(b.x, b.y, '#e63946', 18, 220);
+        spawnParticles(b.x, b.y, 0xff9f1c, 20, 280);
+        spawnParticles(b.x, b.y, 0xe63946, 14, 220);
         for (const t of traffic) {
           const d = Math.hypot(t.x - b.x, t.y - b.y);
           if (d < 175) {
@@ -523,7 +561,8 @@
             money += 30;
           }
         }
-        addFloatingText(b.x, b.y - 24, 'SUTLI BOOM!', '#ff9f1c');
+        addFloatingText(b.x, b.y, 'SUTLI BOOM!', '#ff9f1c');
+        world3d.removeMesh(b.mesh3d);
         bombs.splice(i, 1);
       }
     }
@@ -532,53 +571,84 @@
     for (let i = pickups.length - 1; i >= 0; i--) {
       const p = pickups[i];
       p.bob += 4 * dt;
+      p.mesh3d.children[0].position.y = 16 + Math.sin(p.bob) * 4;
+      p.mesh3d.children[0].rotation.y += 2.2 * dt;
       if (Math.hypot(player.x - p.x, player.y - p.y) < player.radius + 20) {
         Sound.playPickup();
         if (p.kind === 'chappal') {
           player.chappals = Math.min(9, player.chappals + 2);
-          addFloatingText(p.x, p.y - 20, '+2 CHAPPALS', '#f5c518');
+          addFloatingText(p.x, p.y, '+2 CHAPPALS', '#f5c518');
         } else if (p.kind === 'bomb') {
           player.bombs = Math.min(6, player.bombs + 1);
-          addFloatingText(p.x, p.y - 20, '+1 SUTLI BOMB', '#5eead4');
+          addFloatingText(p.x, p.y, '+1 SUTLI BOMB', '#5eead4');
         } else if (p.kind === 'chai') {
           player.nitro = 100;
-          addFloatingText(p.x, p.y - 20, 'KULHAD CHAI FULL!', '#f4a261');
+          addFloatingText(p.x, p.y, 'KULHAD CHAI FULL!', '#f4a261');
         } else if (p.kind === 'repair') {
           player.hp = Math.min(player.maxHp, player.hp + 30);
-          addFloatingText(p.x, p.y - 20, '+30 BIKE HP', '#2a9d8f');
+          addFloatingText(p.x, p.y, '+30 BIKE HP', '#2a9d8f');
         } else {
           player.shieldTimer = 7;
-          addFloatingText(p.x, p.y - 20, 'KESARI SHIELD!', '#f5c518');
+          addFloatingText(p.x, p.y, 'KESARI SHIELD!', '#f5c518');
         }
-        // Respawn elsewhere
         const edge = MapRef.EDGES[Math.floor(Math.random() * MapRef.EDGES.length)];
         const na = MapRef.NODES[edge[0]];
         const nb = MapRef.NODES[edge[1]];
         const t = 0.2 + Math.random() * 0.6;
         p.x = na.x + (nb.x - na.x) * t;
         p.y = na.y + (nb.y - na.y) * t;
+        p.mesh3d.position.set(p.x, 0, p.y);
       }
     }
 
-    // Particles, Horn Rings & Floating Text
+    // 3D Particles, Horn Rings & Projected Floating Text
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
+      pt.zHeight = Math.max(2, pt.zHeight + pt.vz * dt);
+      pt.vz -= 240 * dt;
       pt.life -= dt;
-      if (pt.life <= 0) particles.splice(i, 1);
+      pt.mesh3d.position.set(pt.x, pt.zHeight, pt.y);
+      pt.mesh3d.scale.setScalar(Math.max(0.1, pt.life / pt.maxLife));
+      if (pt.life <= 0) {
+        world3d.removeMesh(pt.mesh3d);
+        particles.splice(i, 1);
+      }
     }
+
     for (let i = hornRings.length - 1; i >= 0; i--) {
       const hr = hornRings[i];
       hr.r += 420 * dt;
       hr.life -= dt;
-      if (hr.life <= 0) hornRings.splice(i, 1);
+      hr.mesh3d.scale.setScalar(hr.r / 18);
+      hr.mesh3d.material.opacity = Math.max(0, hr.life * 2);
+      if (hr.life <= 0) {
+        world3d.removeMesh(hr.mesh3d);
+        hornRings.splice(i, 1);
+      }
     }
+
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
-      ft.y -= 36 * dt;
+      ft.height += 34 * dt;
       ft.life -= dt;
-      if (ft.life <= 0) floatingTexts.splice(i, 1);
+      if (ft.life <= 0) {
+        if (ft.el && ft.el.parentNode) ft.el.remove();
+        floatingTexts.splice(i, 1);
+        continue;
+      }
+      projVec.set(ft.x, ft.height, ft.y).project(world3d.camera);
+      if (projVec.z < 1) {
+        const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+        ft.el.style.display = 'block';
+        ft.el.style.left = `${sx}px`;
+        ft.el.style.top = `${sy}px`;
+        ft.el.style.opacity = String(Math.min(1, ft.life * 1.4));
+      } else {
+        ft.el.style.display = 'none';
+      }
     }
 
     updateHud();
@@ -616,145 +686,6 @@
       els.orderReward.textContent = `Est. ₹${activeOrder.reward} (x${combo})`;
       const distM = Math.round(Math.hypot(player.x - target.x, player.y - target.y) * 0.6);
       els.orderDist.textContent = `${distM}m`;
-    }
-  }
-
-  function render() {
-    const viewW = window.innerWidth;
-    const viewH = window.innerHeight;
-    ctx.clearRect(0, 0, viewW, viewH);
-
-    let sx = 0;
-    let sy = 0;
-    if (shakeTimer > 0) {
-      sx = (Math.random() - 0.5) * shakeMag * 2;
-      sy = (Math.random() - 0.5) * shakeMag * 2;
-    }
-
-    ctx.save();
-    ctx.translate(-camX + sx, -camY + sy);
-
-    const activeTarget = activeOrder
-      ? {
-          x: activeOrder.mode === 'pickup' ? activeOrder.pickup.x : activeOrder.dropoff.x,
-          y: activeOrder.mode === 'pickup' ? activeOrder.pickup.y : activeOrder.dropoff.y,
-          mode: activeOrder.mode
-        }
-      : null;
-
-    MapRef.renderWorld(ctx, camX, camY, viewW, viewH, gameTime, gpsPath, activeTarget);
-
-    // Active Target Beacon
-    if (activeTarget) {
-      const pulse = 36 + Math.sin(gameTime * 6) * 10;
-      ctx.strokeStyle = activeTarget.mode === 'pickup' ? '#f4a261' : '#2a9d8f';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(activeTarget.x, activeTarget.y, pulse, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = activeTarget.mode === 'pickup' ? 'rgba(244,162,97,0.22)' : 'rgba(42,157,143,0.25)';
-      ctx.beginPath();
-      ctx.arc(activeTarget.x, activeTarget.y, 46, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Road Pickups
-    const icons = { chappal: '🩴', bomb: '🧨', chai: '☕', repair: '🔧', kesari: '🛡️' };
-    ctx.font = '20px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const p of pickups) {
-      if (p.x < camX - 40 || p.x > camX + viewW + 40 || p.y < camY - 40 || p.y > camY + viewH + 40) continue;
-      const by = Math.sin(p.bob) * 4;
-      ctx.fillStyle = 'rgba(22,18,16,0.75)';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y + by, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#f5c518';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillText(icons[p.kind], p.x, p.y + by + 1);
-    }
-
-    // Bombs
-    for (const b of bombs) {
-      ctx.fillStyle = Math.floor(b.fuse * 14) % 2 === 0 ? '#2a9d8f' : '#e63946';
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, 10, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Traffic
-    for (const t of traffic) {
-      if (t.x < camX - 70 || t.x > camX + viewW + 70 || t.y < camY - 70 || t.y > camY + viewH + 70) continue;
-      t.draw(ctx);
-    }
-
-    // Chappals
-    for (const c of chappals) {
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.rotate(c.rot);
-      ctx.font = '22px sans-serif';
-      ctx.fillText('🩴', 0, 0);
-      ctx.restore();
-    }
-
-    // Horn Rings
-    for (const hr of hornRings) {
-      ctx.strokeStyle = `rgba(245, 197, 24, ${hr.life * 2})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(hr.x, hr.y, hr.r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Player
-    if (player) {
-      player.draw(ctx);
-      // Directional Compass Arrow around player pointing to objective
-      if (activeTarget) {
-        const ang = Math.atan2(activeTarget.y - player.y, activeTarget.x - player.x);
-        const ax = player.x + Math.cos(ang) * 42;
-        const ay = player.y + Math.sin(ang) * 42;
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.rotate(ang);
-        ctx.fillStyle = activeTarget.mode === 'pickup' ? '#f4a261' : '#2a9d8f';
-        ctx.beginPath();
-        ctx.moveTo(10, 0);
-        ctx.lineTo(-6, -6);
-        ctx.lineTo(-6, 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    // Particles
-    for (const pt of particles) {
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Floating Texts
-    ctx.font = '800 15px Outfit, sans-serif';
-    for (const ft of floatingTexts) {
-      ctx.globalAlpha = Math.min(1, ft.life);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.restore();
-
-    if (state === 'playing') {
-      renderMinimap(activeTarget);
     }
   }
 
@@ -807,17 +738,14 @@
     fullMapCtx.translate(offX, offY);
     fullMapCtx.scale(scale, scale);
 
-    // Lake
     fullMapCtx.fillStyle = '#1b4965';
     fullMapCtx.beginPath();
     fullMapCtx.ellipse(3650, 780, 320, 220, 0.12, 0, Math.PI * 2);
     fullMapCtx.fill();
 
-    // Walled City box
     fullMapCtx.fillStyle = 'rgba(217, 107, 82, 0.14)';
     fullMapCtx.fillRect(1420, 1250, 1800, 1040);
 
-    // Roads
     for (const [a, b, , rw, isPink] of MapRef.EDGES) {
       const na = MapRef.NODES[a];
       const nb = MapRef.NODES[b];
@@ -830,7 +758,6 @@
       fullMapCtx.stroke();
     }
 
-    // Landmarks
     fullMapCtx.font = '700 82px Outfit, sans-serif';
     fullMapCtx.textAlign = 'center';
     for (const lm of MapRef.LANDMARKS) {
@@ -868,7 +795,14 @@
     const dt = Math.min((now - lastFrame) / 1000, 0.05);
     lastFrame = now;
     update(dt);
-    render();
+    world3d.updateAndRender(dt, gameTime, player, shakeMag, shakeTimer);
+    if (state === 'playing' && activeOrder) {
+      renderMinimap({
+        x: activeOrder.mode === 'pickup' ? activeOrder.pickup.x : activeOrder.dropoff.x,
+        y: activeOrder.mode === 'pickup' ? activeOrder.pickup.y : activeOrder.dropoff.y,
+        mode: activeOrder.mode
+      });
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
@@ -882,16 +816,16 @@
     if (k === 'd' || e.key === 'ArrowRight') input.right = true;
     if (e.key === 'Shift') input.nitro = true;
 
+    if (e.repeat) return;
     if (k === 'e') throwChappal();
     if (k === 'q') dropSutliBomb();
     if (k === 'h' || e.code === 'Space') {
       if (state === 'playing') e.preventDefault();
       honkHorn();
     }
-    if (k === 'm') toggleFullMap();
-    if (k === 'p' || e.key === 'Escape') togglePause();
   });
 
+  let lastToggleAt = 0;
   window.addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();
     if (k === 'w' || e.key === 'ArrowUp') input.up = false;
@@ -899,6 +833,20 @@
     if (k === 'a' || e.key === 'ArrowLeft') input.left = false;
     if (k === 'd' || e.key === 'ArrowRight') input.right = false;
     if (e.key === 'Shift') input.nitro = false;
+
+    const now = performance.now();
+    if (now - lastToggleAt < 350) return;
+    if (k === 'c' && state === 'playing') {
+      lastToggleAt = now;
+      const m = world3d.toggleCameraMode();
+      pushFeed(`Camera: ${m === 'chase' ? '3D Chase View' : '3D Aerial View'}`);
+    } else if (k === 'm') {
+      lastToggleAt = now;
+      toggleFullMap();
+    } else if (k === 'p' || e.key === 'Escape') {
+      lastToggleAt = now;
+      togglePause();
+    }
   });
 
   canvas.addEventListener('mousedown', (e) => {
@@ -938,6 +886,11 @@
   document.getElementById('btn-fullmap').addEventListener('click', toggleFullMap);
   document.getElementById('minimap-wrapper').addEventListener('click', toggleFullMap);
   document.getElementById('btn-close-fullmap').addEventListener('click', toggleFullMap);
+
+  document.getElementById('btn-cam-mode').addEventListener('click', () => {
+    const m = world3d.toggleCameraMode();
+    pushFeed(`Camera: ${m === 'chase' ? '3D Chase View' : '3D Aerial View'}`);
+  });
 
   document.getElementById('btn-toggle-touch').addEventListener('click', () => {
     controlMode = touchActive ? 'desktop' : 'touch';

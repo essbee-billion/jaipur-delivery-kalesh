@@ -320,9 +320,16 @@
         if (nearLm) continue;
 
         const isPinkCity = cx >= 1420 && cx <= 3250 && cy >= 1240 && cy <= 2320;
+        const isModernHub = (cx > 3150 && cy > 3850) || (cx < 1000 && cy > 2400 && cy < 3200) || (cy > 2350 && cy < 2700 && cx > 1350 && cx < 2900);
         const color = isPinkCity
           ? pinkColors[Math.floor(rng() * pinkColors.length)]
           : modernColors[Math.floor(rng() * modernColors.length)];
+
+        const height3d = isPinkCity
+          ? 44 + rng() * 44
+          : isModernHub
+            ? 70 + rng() * 115
+            : 48 + rng() * 68;
 
         BUILDINGS.push({
           x: bx,
@@ -331,6 +338,9 @@
           h: bh,
           color,
           isPinkCity,
+          isModernHub,
+          height3d,
+          hasChhatri: isPinkCity && rng() > 0.65,
           roofHeight: 8 + rng() * 12
         });
       }
@@ -676,6 +686,9 @@
     LANDMARKS,
     ORDER_ITEMS,
     BUILDINGS,
+    TREES,
+    isNearAnyRoad,
+    distToSegment,
     findRoadPath,
     nearestNode,
     renderWorld
