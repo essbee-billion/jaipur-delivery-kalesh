@@ -1,4 +1,4 @@
-// Main 3D Game Loop, Order Dispatch, Weapons, Minimap & UI Controller
+// Main 3D Game Loop, Competitive Parcel Race, Meme Triggers, Minimap & UI Controller
 (function () {
   const MapRef = window.JaipurMap;
   const Sound = window.SoundEngine;
@@ -18,8 +18,8 @@
   const pauseModal = document.getElementById('pause-modal');
   const fullmapModal = document.getElementById('fullmap-modal');
   const gameoverModal = document.getElementById('gameover-modal');
+  const memeBannerEl = document.getElementById('meme-banner');
 
-  // Create floating 3D-projected popup layer
   const popupLayer = document.createElement('div');
   popupLayer.className = 'floating-popups';
   hud.appendChild(popupLayer);
@@ -35,7 +35,9 @@
     hpBar: document.getElementById('hud-hp-bar'),
     nitroText: document.getElementById('hud-nitro-text'),
     nitroBar: document.getElementById('hud-nitro-bar'),
+    speed: document.getElementById('hud-speed'),
     orderPill: document.getElementById('order-status-pill'),
+    orderHolder: document.getElementById('order-holder'),
     orderTimer: document.getElementById('order-timer'),
     orderTitle: document.getElementById('order-title'),
     orderFrom: document.getElementById('order-from'),
@@ -72,6 +74,7 @@
   let shakeTimer = 0;
   let shakeMag = 0;
   let gameTime = 0;
+  let memeTimer = 0;
   let lastFrame = performance.now();
   const projVec = new THREE.Vector3();
 
@@ -85,7 +88,6 @@
 
   els.bestScore.textContent = `BEST: ₹${bestScore}`;
 
-  // Resize WebGL viewport cleanly
   window.addEventListener('resize', () => {
     world3d.resize();
   });
@@ -94,7 +96,7 @@
   const touchControlsEl = document.getElementById('touch-controls');
   const detectedLabelEl = document.getElementById('device-detected-label');
   const controlsStripEl = document.getElementById('controls-strip');
-  let controlMode = 'auto'; // 'auto' | 'desktop' | 'touch'
+  let controlMode = 'auto';
   let touchActive = false;
 
   function detectDeviceType() {
@@ -150,7 +152,6 @@
     });
   });
 
-  // Rider selection
   document.querySelectorAll('.rider-card').forEach((card) => {
     card.addEventListener('click', () => {
       document.querySelectorAll('.rider-card').forEach((c) => c.classList.remove('selected'));
@@ -158,6 +159,13 @@
       selectedRider = card.dataset.rider;
     });
   });
+
+  function showMemeBanner(text, bg = 'linear-gradient(135deg, #f59e0b, #ef4444)') {
+    memeBannerEl.textContent = text;
+    memeBannerEl.style.background = bg;
+    memeBannerEl.classList.remove('hidden');
+    memeTimer = 2.4;
+  }
 
   function pushFeed(text) {
     const div = document.createElement('div');
@@ -198,7 +206,7 @@
     el.textContent = text;
     el.style.color = color;
     popupLayer.appendChild(el);
-    floatingTexts.push({ x, y, height: 34, life: 1.15, maxLife: 1.15, el });
+    floatingTexts.push({ x, y, height: 36, life: 1.2, maxLife: 1.2, el });
   }
 
   function triggerShake(mag, dur) {
@@ -207,9 +215,7 @@
   }
 
   function clearDynamic3D() {
-    if (player && player.mesh3d) {
-      world3d.removeMesh(player.mesh3d.root);
-    }
+    if (player && player.mesh3d) world3d.removeMesh(player.mesh3d.root);
     for (const t of traffic) world3d.removeMesh(t.mesh3d);
     for (const c of chappals) world3d.removeMesh(c.mesh3d);
     for (const b of bombs) world3d.removeMesh(b.mesh3d);
@@ -222,6 +228,9 @@
   }
 
   function createOrder() {
+    if (player) player.hasParcel = false;
+    for (const t of traffic) t.hasParcel = false;
+
     const itemObj = MapRef.ORDER_ITEMS[Math.floor(Math.random() * MapRef.ORDER_ITEMS.length)];
     const pickupLm = MapRef.LANDMARKS.find((l) => l.id === itemObj.fromId) || MapRef.LANDMARKS[0];
     let dropLm = pickupLm;
@@ -230,14 +239,15 @@
     }
 
     const dist = Math.hypot(pickupLm.x - dropLm.x, pickupLm.y - dropLm.y);
-    const baseReward = Math.round(90 + dist * 0.055);
-    const timeLimit = Math.round(32 + dist * 0.022);
+    const baseReward = Math.round(110 + dist * 0.055);
+    const timeLimit = Math.round(38 + dist * 0.024);
 
     activeOrder = {
       title: itemObj.item,
       pickup: pickupLm,
       dropoff: dropLm,
-      mode: 'pickup', // 'pickup' -> 'dropoff'
+      mode: 'pickup', // 'pickup' | 'dropoff'
+      holder: null, // null | 'player' | TrafficUnit
       timer: timeLimit,
       maxTime: timeLimit,
       reward: baseReward
@@ -245,16 +255,48 @@
     updateGps();
   }
 
+  function getActiveTarget() {
+    if (!activeOrder) return null;
+    if (activeOrder.holder && activeOrder.holder !== 'player') {
+      // Track the rival holding the stolen parcel so player can chase & chappal them!
+      return { x: activeOrder.holder.x, y: activeOrder.holder.y, mode: 'pickup' };
+    }
+    return activeOrder.mode === 'pickup'
+      ? { x: activeOrder.pickup.x, y: activeOrder.pickup.y, mode: 'pickup' }
+      : { x: activeOrder.dropoff.x, y: activeOrder.dropoff.y, mode: 'dropoff' };
+  }
+
   function updateGps() {
-    if (!activeOrder || !player) return;
-    const target = activeOrder.mode === 'pickup' ? activeOrder.pickup : activeOrder.dropoff;
+    const target = getActiveTarget();
+    if (!target || !player) return;
     gpsPath = MapRef.findRoadPath(player.x, player.y, target.x, target.y);
-    world3d.updateGpsPath(gpsPath, { x: target.x, y: target.y, mode: activeOrder.mode });
+    world3d.updateGpsPath(gpsPath, target);
   }
 
   function spawnTraffic(count) {
     traffic = [];
-    const types = ['auto', 'auto', 'auto', 'suv', 'rival', 'rival', 'bus', 'cow', 'cow'];
+    // 1. Spawn 3 Competitive Named Rival Parcel Racers!
+    const rivals = [
+      { name: 'Raju_Zopto', color: '#9d4edd', node: 'chotiChaupar' },
+      { name: 'Chintu_Swaggy', color: '#f77f00', node: 'ajmeriGate' },
+      { name: 'Bunty_Zamato', color: '#e63946', node: 'sanganeriGate' }
+    ];
+    for (const rv of rivals) {
+      const edge = MapRef.EDGES.find(([a, b]) => a === rv.node || b === rv.node) || MapRef.EDGES[0];
+      const other = edge[0] === rv.node ? edge[1] : edge[0];
+      const unit = new TrafficUnit('rival', rv.node, other, MapRef, {
+        isParcelRacer: true,
+        racerName: rv.name,
+        color: rv.color,
+        spawnAtNode: true
+      });
+      unit.mesh3d = world3d.createTrafficMesh('rival', rv.color);
+      unit.syncMesh3D();
+      traffic.push(unit);
+    }
+
+    // 2. Ambient Jaipur Traffic (Autos, JCTSL Buses, SUVs, Cows)
+    const types = ['auto', 'auto', 'auto', 'suv', 'bus', 'cow', 'cow'];
     let attempts = 0;
     while (traffic.length < count && attempts < count * 5) {
       attempts++;
@@ -271,7 +313,7 @@
 
   function spawnRoadPickups(count) {
     pickups = [];
-    const kinds = ['chappal', 'bomb', 'chai', 'repair', 'kesari'];
+    const kinds = ['chappal', 'bomb', 'chai', 'repair', 'kesari', 'udta'];
     for (let i = 0; i < count; i++) {
       const edge = MapRef.EDGES[Math.floor(Math.random() * MapRef.EDGES.length)];
       const na = MapRef.NODES[edge[0]];
@@ -296,7 +338,6 @@
     player.mesh3d = world3d.createPlayerMesh(player.cfg);
     player.syncMesh3D(0, input, false);
 
-    // Snap chase camera cleanly behind player at Badi Chaupar
     world3d.camPos.set(player.x - Math.cos(player.angle) * 148, 76, player.y - Math.sin(player.angle) * 148);
     world3d.camLook.set(player.x + Math.cos(player.angle) * 72, 18, player.y + Math.sin(player.angle) * 72);
 
@@ -305,14 +346,17 @@
     combo = 1;
     bestCombo = 1;
     kaleshCount = 0;
+    memeTimer = 0;
+    memeBannerEl.classList.add('hidden');
+    els.kaleshFeed.innerHTML = '';
     chappals = [];
     bombs = [];
     particles = [];
     floatingTexts = [];
     hornRings = [];
 
-    spawnTraffic(58);
-    spawnRoadPickups(24);
+    spawnTraffic(68);
+    spawnRoadPickups(30);
     createOrder();
 
     els.appName.textContent = player.cfg.name;
@@ -326,21 +370,37 @@
     hud.classList.remove('hidden');
 
     state = 'playing';
-    pushFeed('3D Shift started at Badi Chaupar! Ride safe (or not).');
+    showMemeBanner('JAIPUR KALESH SHURU!', 'linear-gradient(135deg, #d96b52, #f5c518)');
+    pushFeed('Race rival riders to grab the parcel first at Badi Chaupar!');
   }
 
-  // Actions: Chappal, Sutli Bomb, Horn
+  function stealParcelFromRival(rival) {
+    if (!activeOrder || activeOrder.holder !== rival) return;
+    rival.hasParcel = false;
+    activeOrder.holder = 'player';
+    activeOrder.mode = 'dropoff';
+    player.hasParcel = true;
+    Sound.playPickup();
+    showMemeBanner('PARCEL CHHEEN LIYA! 🛵💨', 'linear-gradient(135deg, #2a9d8f, #10b981)');
+    pushFeed(`Snatched the parcel back from ${rival.racerName}!`);
+    updateGps();
+  }
+
+  let lastChappalAt = 0;
   function throwChappal() {
-    if (state !== 'playing' || !player || player.chappals <= 0) return;
+    const now = performance.now();
+    if (state !== 'playing' || !player || player.chappals <= 0 || now - lastChappalAt < 360) return;
+    lastChappalAt = now;
     player.chappals--;
     Sound.playChappal();
 
     let bestAngle = player.angle;
-    let bestD = 380;
+    let bestD = 420;
     for (const t of traffic) {
       const d = Math.hypot(t.x - player.x, t.y - player.y);
-      if (d < bestD && t.stunTimer <= 0) {
-        bestD = d;
+      const priority = t.hasParcel ? d * 0.4 : d;
+      if (d < bestD && t.stunTimer <= 0 && priority < bestD) {
+        bestD = priority;
         bestAngle = Math.atan2(t.y - player.y, t.x - player.x);
       }
     }
@@ -353,22 +413,25 @@
     chappals.push({
       x: cx,
       y: cy,
-      vx: Math.cos(bestAngle) * 680,
-      vy: Math.sin(bestAngle) * 680,
+      vx: Math.cos(bestAngle) * 700,
+      vy: Math.sin(bestAngle) * 700,
       rot: 0,
       life: 1.4,
       mesh3d
     });
   }
 
+  let lastBombAt = 0;
   function dropSutliBomb() {
-    if (state !== 'playing' || !player || player.bombs <= 0) return;
+    const now = performance.now();
+    if (state !== 'playing' || !player || player.bombs <= 0 || now - lastBombAt < 360) return;
+    lastBombAt = now;
     player.bombs--;
     const bx = player.x - Math.cos(player.angle) * 14;
     const by = player.y - Math.sin(player.angle) * 14;
     const mesh3d = world3d.createBombMesh();
     mesh3d.position.set(bx, 0, by);
-    bombs.push({ x: bx, y: by, fuse: 0.95, mesh3d });
+    bombs.push({ x: bx, y: by, fuse: 0.9, mesh3d });
     addFloatingText(player.x, player.y, 'SUTLI LIT!', '#5eead4');
   }
 
@@ -378,17 +441,16 @@
     Sound.playHorn();
     const mesh3d = world3d.createHornRingMesh();
     mesh3d.position.set(player.x, 2.5, player.y);
-    hornRings.push({ x: player.x, y: player.y, r: 20, maxR: 220, life: 0.45, mesh3d });
+    hornRings.push({ x: player.x, y: player.y, r: 20, maxR: 225, life: 0.45, mesh3d });
 
     for (const t of traffic) {
       const d = Math.hypot(t.x - player.x, t.y - player.y);
-      if (d < 220) {
+      if (d < 225) {
         const a = Math.atan2(t.y - player.y, t.x - player.x);
-        const force = t.type === 'cow' ? 320 : 210;
-        t.knockback(Math.cos(a) * force, Math.sin(a) * force, 0.7);
-        if (t.type === 'cow') {
-          addFloatingText(t.x, t.y, 'MOO!', '#ffffff');
-        }
+        const force = t.type === 'cow' ? 320 : 220;
+        t.knockback(Math.cos(a) * force, Math.sin(a) * force, 0.75);
+        if (t.hasParcel) stealParcelFromRival(t);
+        if (t.type === 'cow') addFloatingText(t.x, t.y, 'MOO!', '#ffffff');
       }
     }
   }
@@ -412,20 +474,25 @@
 
   function update(dt) {
     gameTime += dt;
+    if (memeTimer > 0) {
+      memeTimer = Math.max(0, memeTimer - dt);
+      if (memeTimer === 0) memeBannerEl.classList.add('hidden');
+    }
+
     if (state !== 'playing') {
       Sound.updateEngine(0, false);
       return;
     }
 
-    const nitroActive = player.update(dt, input, MapRef.BUILDINGS, MapRef.WORLD_WIDTH, MapRef.WORLD_HEIGHT, MapRef.LANDMARKS);
+    const nitroActive = player.update(dt, input, MapRef);
     player.syncMesh3D(dt, input, nitroActive);
     Sound.updateEngine(Math.abs(player.speed) / player.cfg.maxSpeed, true);
 
-    if (nitroActive && Math.random() < 0.7) {
+    if ((nitroActive || player.flyTimer > 0) && Math.random() < 0.7) {
       spawnParticles(
         player.x - Math.cos(player.angle) * 18,
         player.y - Math.sin(player.angle) * 18,
-        0xff9f1c,
+        player.flyTimer > 0 ? 0xff006e : 0xff9f1c,
         1,
         110
       );
@@ -436,12 +503,11 @@
       if (shakeTimer === 0) shakeMag = 0;
     }
 
-    // Periodic GPS refresh
     if (Math.floor(gameTime * 2) !== Math.floor((gameTime - dt) * 2)) {
       updateGps();
     }
 
-    // Order Timer & Delivery Check
+    // Active Parcel Race & Delivery Logic
     if (activeOrder) {
       activeOrder.timer -= dt;
       if (activeOrder.timer <= 0) {
@@ -449,47 +515,86 @@
         Sound.playCrash();
         pushFeed('Order late! Customer cancelled & left 1★.');
         createOrder();
-      } else {
-        const target = activeOrder.mode === 'pickup' ? activeOrder.pickup : activeOrder.dropoff;
-        const dist = Math.hypot(player.x - target.x, player.y - target.y);
-        if (dist < 96) {
-          if (activeOrder.mode === 'pickup') {
-            activeOrder.mode = 'dropoff';
-            Sound.playPickup();
-            pushFeed(`Picked up ${activeOrder.title}! Rush to ${activeOrder.dropoff.name}!`);
-            addFloatingText(player.x, player.y, 'PARCEL PICKED UP!', '#f4a261');
-            updateGps();
-          } else {
-            const timeBonus = Math.round(activeOrder.timer * 2.5);
-            const earned = Math.round((activeOrder.reward + timeBonus) * combo * player.cfg.tipMult);
-            money += earned;
-            deliveries++;
-            combo = Math.min(5, combo + 1);
-            bestCombo = Math.max(bestCombo, combo);
-            player.hp = Math.min(player.maxHp, player.hp + 12);
-            Sound.playCash();
-            addFloatingText(player.x, player.y, `+₹${earned}!`, '#5eead4');
-            pushFeed(`Delivered to ${activeOrder.dropoff.name}! Earned ₹${earned} (x${combo - 1 || 1})`);
-            createOrder();
-          }
+      } else if (!activeOrder.holder) {
+        // Check if Player grabs unclaimed parcel
+        if (Math.hypot(player.x - activeOrder.pickup.x, player.y - activeOrder.pickup.y) < 98) {
+          activeOrder.holder = 'player';
+          activeOrder.mode = 'dropoff';
+          player.hasParcel = true;
+          Sound.playPickup();
+          showMemeBanner(`PARCEL GRABBED! RUSH TO ${activeOrder.dropoff.name.toUpperCase()}!`, 'linear-gradient(135deg, #2a9d8f, #059669)');
+          addFloatingText(player.x, player.y, 'PARCEL MIL GAYA!', '#f5c518');
+          updateGps();
+        }
+      } else if (activeOrder.holder === 'player') {
+        // Player carries parcel to Drop-off
+        if (Math.hypot(player.x - activeOrder.dropoff.x, player.y - activeOrder.dropoff.y) < 102) {
+          const timeBonus = Math.round(activeOrder.timer * 2.5);
+          const earned = Math.round((activeOrder.reward + timeBonus) * combo * player.cfg.tipMult);
+          money += earned;
+          deliveries++;
+          combo = Math.min(5, combo + 1);
+          bestCombo = Math.max(bestCombo, combo);
+          player.hp = Math.min(player.maxHp, player.hp + 15);
+          Sound.playCash();
+          showMemeBanner(`DELIVERED! +₹${earned} UPI RECEIVED! 💸`, 'linear-gradient(135deg, #059669, #10b981)');
+          addFloatingText(player.x, player.y, `+₹${earned}!`, '#5eead4');
+          pushFeed(`Delivered ${activeOrder.title} to ${activeOrder.dropoff.name}! +₹${earned}`);
+          createOrder();
         }
       }
     }
 
-    // Traffic AI & Collisions
+    // Traffic AI & Rival Parcel Racers
     for (let i = 0; i < traffic.length; i++) {
       const t = traffic[i];
-      t.update(dt, MapRef, player);
+      let rivalGoal = null;
+      if (t.isParcelRacer && activeOrder) {
+        if (!activeOrder.holder) {
+          rivalGoal = activeOrder.pickup;
+        } else if (activeOrder.holder === t) {
+          rivalGoal = activeOrder.dropoff;
+        } else if (activeOrder.holder === 'player') {
+          rivalGoal = player;
+        }
+      }
+
+      t.update(dt, MapRef, player, rivalGoal);
       t.syncMesh3D();
+
+      // Check if Rival Racer grabs unclaimed parcel or finishes delivery
+      if (t.isParcelRacer && activeOrder && t.stunTimer <= 0) {
+        if (!activeOrder.holder && Math.hypot(t.x - activeOrder.pickup.x, t.y - activeOrder.pickup.y) < 62) {
+          activeOrder.holder = t;
+          activeOrder.mode = 'dropoff';
+          t.hasParcel = true;
+          Sound.playAlert();
+          showMemeBanner(`PARCEL STOLEN BY ${t.racerName.toUpperCase()}! 😱`, 'linear-gradient(135deg, #dc2626, #f97316)');
+          pushFeed(`${t.racerName} stole the parcel! Chase & hit them with a Chappal!`);
+          updateGps();
+        } else if (activeOrder.holder === t && Math.hypot(t.x - activeOrder.dropoff.x, t.y - activeOrder.dropoff.y) < 68) {
+          combo = 1;
+          Sound.playAlert();
+          showMemeBanner(`${t.racerName.toUpperCase()} DELIVERED IT FIRST! 😭`, 'linear-gradient(135deg, #991b1b, #dc2626)');
+          pushFeed(`${t.racerName} beat you to ${activeOrder.dropoff.name}! New order spawned.`);
+          createOrder();
+          continue;
+        }
+      }
+
+      // Skip vehicle collision if player is flying overhead ("Udta Hi Phirun!")
+      if (player.flyTimer > 0) continue;
+
       const d = Math.hypot(player.x - t.x, player.y - t.y);
       if (d < player.radius + t.radius) {
         if (player.shieldTimer > 0 || nitroActive) {
           const a = Math.atan2(t.y - player.y, t.x - player.x);
-          t.knockback(Math.cos(a) * 420, Math.sin(a) * 420, 1.2);
+          t.knockback(Math.cos(a) * 440, Math.sin(a) * 440, 1.3);
+          if (t.hasParcel) stealParcelFromRival(t);
           kaleshCount++;
           triggerShake(5, 0.15);
           Sound.playCrash();
-          addFloatingText(t.x, t.y, 'SMASH!', '#f5c518');
+          addFloatingText(t.x, t.y, 'KESARI SMASH!', '#f5c518');
         } else if (player.invulnTimer <= 0 && player.graceTimer <= 0) {
           const dmg = t.type === 'bus' ? 22 : t.type === 'suv' ? 16 : 12;
           player.hp = Math.max(0, player.hp - dmg);
@@ -501,6 +606,7 @@
           kaleshCount++;
           triggerShake(8, 0.22);
           Sound.playCrash();
+          if (dmg >= 16) Sound.speakMeme('Chhodunga nahi bhai!', 1.0, 1.2);
           spawnParticles(player.x, player.y, 0xe63946, 12, 180);
           addFloatingText(player.x, player.y, `-${dmg} HP!`, '#e63946');
           if (player.hp <= 0) {
@@ -525,13 +631,14 @@
       c.mesh3d.rotation.y = c.rot;
       let hit = false;
       for (const t of traffic) {
-        if (Math.hypot(c.x - t.x, c.y - t.y) < t.radius + 14) {
-          t.knockback(c.vx * 0.55, c.vy * 0.55, 1.5);
+        if (Math.hypot(c.x - t.x, c.y - t.y) < t.radius + 16) {
+          t.knockback(c.vx * 0.55, c.vy * 0.55, 1.6);
+          if (t.hasParcel) stealParcelFromRival(t);
           kaleshCount++;
           money += 25;
-          Sound.playCrash();
+          Sound.playSlapHit();
           spawnParticles(c.x, c.y, 0xf5c518, 10, 160);
-          addFloatingText(t.x, t.y, 'CHAPPAL HIT! +₹25', '#f5c518');
+          addFloatingText(t.x, t.y, 'CHAPPAL MARA BHAI! +₹25', '#f5c518');
           hit = true;
           break;
         }
@@ -552,11 +659,13 @@
         triggerShake(12, 0.3);
         spawnParticles(b.x, b.y, 0xff9f1c, 20, 280);
         spawnParticles(b.x, b.y, 0xe63946, 14, 220);
+        showMemeBanner('MAARO MEREKO MAARO! 🧨', 'linear-gradient(135deg, #ef4444, #f59e0b)');
         for (const t of traffic) {
           const d = Math.hypot(t.x - b.x, t.y - b.y);
-          if (d < 175) {
+          if (d < 190) {
             const a = Math.atan2(t.y - b.y, t.x - b.x);
-            t.knockback(Math.cos(a) * 520, Math.sin(a) * 520, 1.8);
+            t.knockback(Math.cos(a) * 540, Math.sin(a) * 540, 1.9);
+            if (t.hasParcel) stealParcelFromRival(t);
             kaleshCount++;
             money += 30;
           }
@@ -567,29 +676,39 @@
       }
     }
 
-    // Road Pickups
+    // Road Pickups & Viral Meme Powerups
     for (let i = pickups.length - 1; i >= 0; i--) {
       const p = pickups[i];
       p.bob += 4 * dt;
-      p.mesh3d.children[0].position.y = 16 + Math.sin(p.bob) * 4;
+      p.mesh3d.children[0].position.y = 17 + Math.sin(p.bob) * 4;
       p.mesh3d.children[0].rotation.y += 2.2 * dt;
-      if (Math.hypot(player.x - p.x, player.y - p.y) < player.radius + 20) {
-        Sound.playPickup();
+      if (Math.hypot(player.x - p.x, player.y - p.y) < player.radius + 22) {
         if (p.kind === 'chappal') {
+          Sound.playPickup();
           player.chappals = Math.min(9, player.chappals + 2);
-          addFloatingText(p.x, p.y, '+2 CHAPPALS', '#f5c518');
+          addFloatingText(p.x, p.y, '+2 CHAPPALS 🩴', '#f5c518');
         } else if (p.kind === 'bomb') {
+          Sound.playPickup();
           player.bombs = Math.min(6, player.bombs + 1);
-          addFloatingText(p.x, p.y, '+1 SUTLI BOMB', '#5eead4');
+          addFloatingText(p.x, p.y, '+1 SUTLI BOMB 🧨', '#5eead4');
         } else if (p.kind === 'chai') {
+          Sound.playPickup();
           player.nitro = 100;
-          addFloatingText(p.x, p.y, 'KULHAD CHAI FULL!', '#f4a261');
+          addFloatingText(p.x, p.y, 'KULHAD CHAI FULL! ☕', '#f4a261');
         } else if (p.kind === 'repair') {
+          Sound.playPickup();
           player.hp = Math.min(player.maxHp, player.hp + 30);
-          addFloatingText(p.x, p.y, '+30 BIKE HP', '#2a9d8f');
+          addFloatingText(p.x, p.y, '+30 BIKE HP 🔧', '#2a9d8f');
+        } else if (p.kind === 'kesari') {
+          Sound.playKesari();
+          player.shieldTimer = 7.5;
+          showMemeBanner('BOLO ZUBAAN KESARI! 🧡', 'linear-gradient(135deg, #ea580c, #f59e0b)');
+          addFloatingText(p.x, p.y, 'ZUBAAN KESARI!', '#f59e0b');
         } else {
-          player.shieldTimer = 7;
-          addFloatingText(p.x, p.y, 'KESARI SHIELD!', '#f5c518');
+          Sound.playUdta();
+          player.flyTimer = 6.0;
+          showMemeBanner('UDTA HI PHIRUN! 🎅✨', 'linear-gradient(135deg, #db2777, #9333ea)');
+          addFloatingText(p.x, p.y, 'UDTA HI PHIRUN!', '#ff8fab');
         }
         const edge = MapRef.EDGES[Math.floor(Math.random() * MapRef.EDGES.length)];
         const na = MapRef.NODES[edge[0]];
@@ -601,7 +720,7 @@
       }
     }
 
-    // 3D Particles, Horn Rings & Projected Floating Text
+    // Particles, Horn Rings & Floating Popups
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
@@ -640,8 +759,10 @@
       }
       projVec.set(ft.x, ft.height, ft.y).project(world3d.camera);
       if (projVec.z < 1) {
-        const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+        const rawX = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+        const rawY = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+        const sx = Math.max(115, Math.min(window.innerWidth - 115, rawX));
+        const sy = Math.max(70, Math.min(window.innerHeight - 90, rawY));
         ft.el.style.display = 'block';
         ft.el.style.left = `${sx}px`;
         ft.el.style.top = `${sy}px`;
@@ -661,6 +782,9 @@
     els.deliveries.textContent = deliveries;
     els.combo.textContent = `x${combo}`;
 
+    const kmh = Math.round(Math.abs(player.speed) * 0.14);
+    els.speed.textContent = `${kmh} KM/H`;
+
     const hpPct = Math.round((player.hp / player.maxHp) * 100);
     els.hpText.textContent = `${hpPct}%`;
     els.hpBar.style.width = `${hpPct}%`;
@@ -675,16 +799,31 @@
     els.cdNitro.textContent = player.nitro > 15 ? 'READY' : 'LOW';
 
     if (activeOrder) {
-      const target = activeOrder.mode === 'pickup' ? activeOrder.pickup : activeOrder.dropoff;
-      els.orderPill.textContent = activeOrder.mode === 'pickup' ? 'PICKUP' : 'DROP-OFF';
-      els.orderPill.classList.toggle('dropoff', activeOrder.mode === 'dropoff');
+      const target = getActiveTarget();
+      if (!activeOrder.holder) {
+        els.orderPill.textContent = 'RACE TO PARCEL';
+        els.orderPill.classList.remove('dropoff');
+        els.orderHolder.textContent = 'UNCLAIMED';
+        els.orderHolder.className = 'order-holder';
+      } else if (activeOrder.holder === 'player') {
+        els.orderPill.textContent = 'DELIVER NOW';
+        els.orderPill.classList.add('dropoff');
+        els.orderHolder.textContent = 'YOU 🛵';
+        els.orderHolder.className = 'order-holder yours';
+      } else {
+        els.orderPill.textContent = 'STOP RIVAL!';
+        els.orderPill.classList.remove('dropoff');
+        els.orderHolder.textContent = `${activeOrder.holder.racerName} 😈`;
+        els.orderHolder.className = 'order-holder stolen';
+      }
+
       els.orderTimer.textContent = `${Math.ceil(activeOrder.timer)}s`;
       els.orderTimer.classList.toggle('urgent', activeOrder.timer < 12);
       els.orderTitle.textContent = activeOrder.title;
       els.orderFrom.textContent = activeOrder.pickup.name;
       els.orderTo.textContent = activeOrder.dropoff.name;
       els.orderReward.textContent = `Est. ₹${activeOrder.reward} (x${combo})`;
-      const distM = Math.round(Math.hypot(player.x - target.x, player.y - target.y) * 0.6);
+      const distM = target ? Math.round(Math.hypot(player.x - target.x, player.y - target.y) * 0.65) : 0;
       els.orderDist.textContent = `${distM}m`;
     }
   }
@@ -698,7 +837,7 @@
     const sx = mw / MapRef.WORLD_WIDTH;
     const sy = mh / MapRef.WORLD_HEIGHT;
 
-    miniCtx.strokeStyle = 'rgba(246, 227, 197, 0.25)';
+    miniCtx.strokeStyle = 'rgba(246, 227, 197, 0.28)';
     miniCtx.lineWidth = 2;
     for (const [a, b] of MapRef.EDGES) {
       const na = MapRef.NODES[a];
@@ -707,6 +846,15 @@
       miniCtx.moveTo(na.x * sx, na.y * sy);
       miniCtx.lineTo(nb.x * sx, nb.y * sy);
       miniCtx.stroke();
+    }
+
+    // Rival Racers on Minimap
+    for (const t of traffic) {
+      if (!t.isParcelRacer) continue;
+      miniCtx.fillStyle = t.hasParcel ? '#ef4444' : '#c084fc';
+      miniCtx.beginPath();
+      miniCtx.arc(t.x * sx, t.y * sy, 3.2, 0, Math.PI * 2);
+      miniCtx.fill();
     }
 
     if (activeTarget) {
@@ -727,7 +875,7 @@
   function renderFullMap() {
     const w = fullMapCanvas.width;
     const h = fullMapCanvas.height;
-    fullMapCtx.fillStyle = '#1b1715';
+    fullMapCtx.fillStyle = '#181412';
     fullMapCtx.fillRect(0, 0, w, h);
 
     const scale = Math.min(w / MapRef.WORLD_WIDTH, h / MapRef.WORLD_HEIGHT) * 0.94;
@@ -738,19 +886,31 @@
     fullMapCtx.translate(offX, offY);
     fullMapCtx.scale(scale, scale);
 
-    fullMapCtx.fillStyle = '#1b4965';
+    // Man Sagar Lake & Central Park & Jawahar Circle
+    fullMapCtx.fillStyle = '#1b6588';
     fullMapCtx.beginPath();
-    fullMapCtx.ellipse(3650, 780, 320, 220, 0.12, 0, Math.PI * 2);
+    fullMapCtx.ellipse(MapRef.LAKE_CENTER.x, MapRef.LAKE_CENTER.y, 340, 240, 0.12, 0, Math.PI * 2);
     fullMapCtx.fill();
 
-    fullMapCtx.fillStyle = 'rgba(217, 107, 82, 0.14)';
-    fullMapCtx.fillRect(1420, 1250, 1800, 1040);
+    fullMapCtx.fillStyle = 'rgba(59, 140, 82, 0.35)';
+    fullMapCtx.beginPath();
+    fullMapCtx.arc(MapRef.CENTRAL_PARK.x, MapRef.CENTRAL_PARK.y, 240, 0, Math.PI * 2);
+    fullMapCtx.fill();
 
+    fullMapCtx.beginPath();
+    fullMapCtx.arc(MapRef.JAWAHAR_CIRCLE.x, MapRef.JAWAHAR_CIRCLE.y, 230, 0, Math.PI * 2);
+    fullMapCtx.fill();
+
+    // Walled Pink City Highlight
+    fullMapCtx.fillStyle = 'rgba(217, 107, 82, 0.18)';
+    fullMapCtx.fillRect(3200, 3260, 1780, 790);
+
+    // Roads
     for (const [a, b, , rw, isPink] of MapRef.EDGES) {
       const na = MapRef.NODES[a];
       const nb = MapRef.NODES[b];
-      fullMapCtx.strokeStyle = isPink ? '#d96b52' : '#786f67';
-      fullMapCtx.lineWidth = rw * 0.45;
+      fullMapCtx.strokeStyle = isPink ? '#d96b52' : '#7a726a';
+      fullMapCtx.lineWidth = rw * 0.55;
       fullMapCtx.lineCap = 'round';
       fullMapCtx.beginPath();
       fullMapCtx.moveTo(na.x, na.y);
@@ -758,33 +918,83 @@
       fullMapCtx.stroke();
     }
 
-    fullMapCtx.font = '700 82px Outfit, sans-serif';
+    // Park & Lake Labels
+    fullMapCtx.font = '700 88px Outfit, sans-serif';
     fullMapCtx.textAlign = 'center';
+    fullMapCtx.fillStyle = '#74c69d';
+    fullMapCtx.fillText('Central Park', MapRef.CENTRAL_PARK.x, MapRef.CENTRAL_PARK.y + 20);
+    fullMapCtx.fillStyle = '#90e0ef';
+    fullMapCtx.fillText('Man Sagar Lake', MapRef.LAKE_CENTER.x + 220, MapRef.LAKE_CENTER.y + 270);
+
+    // Landmarks (with custom non-overlapping label positions for dense Pink City & MI Rd)
+    const mapOffsets = {
+      lm_amer: [210, -35],
+      lm_jaigarh: [-220, -35],
+      lm_jalmahal: [0, -90],
+      lm_nahargarh: [0, -95],
+      lm_citypalace: [-60, -110],
+      lm_hawamahal: [260, -105],
+      lm_isarlat: [-60, 150],
+      lm_chotichaupar: [-230, -80],
+      lm_badichaupar: [290, 20],
+      lm_johari: [280, 115],
+      lm_rawat: [0, -95],
+      lm_station: [-180, 130],
+      lm_rajmandir: [-240, 20],
+      lm_lassiwala: [190, -85],
+      lm_alberthall: [220, 45],
+      lm_statue: [-250, -30],
+      lm_rambagh: [-220, 20],
+      lm_rajapark: [200, 0],
+      lm_birla: [220, 15],
+      lm_vaishali: [0, -95],
+      lm_jkk: [240, 20],
+      lm_mansarovar: [0, -95],
+      lm_wtp: [240, 20],
+      lm_patrika: [230, 30],
+      lm_airport: [0, -95]
+    };
+    const shortNames = {
+      'City Palace & Jantar Mantar': 'City Palace',
+      'Rawat Mishtan (Sindhi Camp)': 'Rawat Mishtan',
+      'Vaishali Nagar (Amrapali)': 'Vaishali Nagar',
+      'Raja Park Food Street': 'Raja Park',
+      'WTP & Gaurav Tower': 'WTP / GT',
+      'LMB (Johari Bazaar)': 'LMB Johari',
+      'Lassiwala (MI Road)': 'Lassiwala',
+      'Raj Mandir Cinema': 'Raj Mandir',
+      'Albert Hall Museum': 'Albert Hall',
+      'Sargasuli (Isar Lat)': 'Isar Lat'
+    };
+
+    fullMapCtx.font = '700 84px Outfit, sans-serif';
     for (const lm of MapRef.LANDMARKS) {
       fullMapCtx.fillStyle = '#ef8368';
       fullMapCtx.beginPath();
       fullMapCtx.arc(lm.x, lm.y, 44, 0, Math.PI * 2);
       fullMapCtx.fill();
+      const [ox, oy] = mapOffsets[lm.id] || [0, -78];
+      const label = shortNames[lm.name] || lm.name;
       fullMapCtx.fillStyle = '#f6e3c5';
-      fullMapCtx.fillText(lm.name, lm.x, lm.y - 68);
+      fullMapCtx.fillText(label, lm.x + ox, lm.y + oy);
     }
 
     if (activeOrder) {
       fullMapCtx.fillStyle = '#f4a261';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(activeOrder.pickup.x, activeOrder.pickup.y, 68, 0, Math.PI * 2);
+      fullMapCtx.arc(activeOrder.pickup.x, activeOrder.pickup.y, 78, 0, Math.PI * 2);
       fullMapCtx.fill();
 
       fullMapCtx.fillStyle = '#2a9d8f';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(activeOrder.dropoff.x, activeOrder.dropoff.y, 68, 0, Math.PI * 2);
+      fullMapCtx.arc(activeOrder.dropoff.x, activeOrder.dropoff.y, 78, 0, Math.PI * 2);
       fullMapCtx.fill();
     }
 
     if (player) {
       fullMapCtx.fillStyle = '#f5c518';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(player.x, player.y, 76, 0, Math.PI * 2);
+      fullMapCtx.arc(player.x, player.y, 92, 0, Math.PI * 2);
       fullMapCtx.fill();
     }
 
@@ -796,12 +1006,8 @@
     lastFrame = now;
     update(dt);
     world3d.updateAndRender(dt, gameTime, player, shakeMag, shakeTimer);
-    if (state === 'playing' && activeOrder) {
-      renderMinimap({
-        x: activeOrder.mode === 'pickup' ? activeOrder.pickup.x : activeOrder.dropoff.x,
-        y: activeOrder.mode === 'pickup' ? activeOrder.pickup.y : activeOrder.dropoff.y,
-        mode: activeOrder.mode
-      });
+    if (state === 'playing') {
+      renderMinimap(getActiveTarget());
     }
     requestAnimationFrame(loop);
   }
@@ -878,21 +1084,23 @@
   }
 
   // UI Button Bindings
-  document.getElementById('btn-start-game').addEventListener('click', startGame);
-  document.getElementById('btn-play-again').addEventListener('click', startGame);
-  document.getElementById('btn-restart-pause').addEventListener('click', startGame);
-  document.getElementById('btn-resume').addEventListener('click', togglePause);
-  document.getElementById('btn-pause').addEventListener('click', togglePause);
-  document.getElementById('btn-fullmap').addEventListener('click', toggleFullMap);
+  document.getElementById('btn-start-game').addEventListener('click', (e) => { e.currentTarget.blur(); startGame(); });
+  document.getElementById('btn-play-again').addEventListener('click', (e) => { e.currentTarget.blur(); startGame(); });
+  document.getElementById('btn-restart-pause').addEventListener('click', (e) => { e.currentTarget.blur(); startGame(); });
+  document.getElementById('btn-resume').addEventListener('click', (e) => { e.currentTarget.blur(); togglePause(); });
+  document.getElementById('btn-pause').addEventListener('click', (e) => { e.currentTarget.blur(); togglePause(); });
+  document.getElementById('btn-fullmap').addEventListener('click', (e) => { e.currentTarget.blur(); toggleFullMap(); });
   document.getElementById('minimap-wrapper').addEventListener('click', toggleFullMap);
-  document.getElementById('btn-close-fullmap').addEventListener('click', toggleFullMap);
+  document.getElementById('btn-close-fullmap').addEventListener('click', (e) => { e.currentTarget.blur(); toggleFullMap(); });
 
-  document.getElementById('btn-cam-mode').addEventListener('click', () => {
+  document.getElementById('btn-cam-mode').addEventListener('click', (e) => {
+    e.currentTarget.blur();
     const m = world3d.toggleCameraMode();
     pushFeed(`Camera: ${m === 'chase' ? '3D Chase View' : '3D Aerial View'}`);
   });
 
-  document.getElementById('btn-toggle-touch').addEventListener('click', () => {
+  document.getElementById('btn-toggle-touch').addEventListener('click', (e) => {
+    e.currentTarget.blur();
     controlMode = touchActive ? 'desktop' : 'touch';
     document.querySelectorAll('.mode-pill').forEach((p) => {
       p.classList.toggle('selected', p.dataset.mode === controlMode);
@@ -908,6 +1116,7 @@
   });
 
   document.getElementById('btn-mute').addEventListener('click', (e) => {
+    e.currentTarget.blur();
     Sound.setMuted(!Sound.muted);
     e.currentTarget.textContent = Sound.muted ? '🔇' : '🔊';
   });
@@ -916,7 +1125,6 @@
   document.getElementById('slot-bomb').addEventListener('click', dropSutliBomb);
   document.getElementById('slot-horn').addEventListener('click', honkHorn);
 
-  // Multi-touch / Pointer bindings for Mobile & Tablet
   const bindTouch = (id, key) => {
     const el = document.getElementById(id);
     if (!el) return;

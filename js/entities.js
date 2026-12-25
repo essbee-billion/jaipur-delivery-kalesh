@@ -1,13 +1,13 @@
-// Player, Traffic AI, Projectiles, Powerups & Particles
+// Player, Competitive Rival Racers, Traffic AI & Meme Powerups
 (function (global) {
   const RIDERS = {
     blinksit: {
       name: 'BLINKSIT',
       color: '#f5c518',
       accent: '#161210',
-      maxSpeed: 540,
-      accel: 680,
-      turnSpeed: 3.4,
+      maxSpeed: 560,
+      accel: 700,
+      turnSpeed: 3.5,
       maxHp: 100,
       tipMult: 1.0,
       cooldownMult: 1.0
@@ -16,9 +16,9 @@
       name: 'ZOPTO',
       color: '#9d4edd',
       accent: '#ffffff',
-      maxSpeed: 520,
-      accel: 640,
-      turnSpeed: 4.1,
+      maxSpeed: 540,
+      accel: 660,
+      turnSpeed: 4.2,
       maxHp: 95,
       tipMult: 1.1,
       cooldownMult: 0.72
@@ -27,9 +27,9 @@
       name: 'SWAGGY',
       color: '#f77f00',
       accent: '#ffffff',
-      maxSpeed: 495,
-      accel: 590,
-      turnSpeed: 3.2,
+      maxSpeed: 515,
+      accel: 610,
+      turnSpeed: 3.3,
       maxHp: 135,
       tipMult: 1.25,
       cooldownMult: 1.0
@@ -38,9 +38,9 @@
       name: 'ZAMATO',
       color: '#e63946',
       accent: '#ffffff',
-      maxSpeed: 590,
-      accel: 650,
-      turnSpeed: 3.3,
+      maxSpeed: 610,
+      accel: 670,
+      turnSpeed: 3.4,
       maxHp: 100,
       tipMult: 1.05,
       cooldownMult: 0.9
@@ -63,43 +63,45 @@
       this.maxHp = cfg.maxHp;
       this.nitro = 100;
       this.shieldTimer = 0;
+      this.flyTimer = 0;
       this.invulnTimer = 0;
       this.graceTimer = 0;
+      this.hasParcel = false;
 
-      this.chappals = 4;
-      this.bombs = 2;
+      this.chappals = 5;
+      this.bombs = 3;
       this.hornCd = 0;
     }
 
-    update(dt, input, buildings, worldW, worldH, landmarks) {
+    update(dt, input, MapRef) {
       if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+      if (this.flyTimer > 0) this.flyTimer = Math.max(0, this.flyTimer - dt);
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
       if (this.graceTimer > 0) this.graceTimer = Math.max(0, this.graceTimer - dt);
       if (this.hornCd > 0) this.hornCd = Math.max(0, this.hornCd - dt);
 
       const nitroActive = input.nitro && this.nitro > 4 && (input.up || Math.abs(this.speed) > 40);
       if (nitroActive) {
-        this.nitro = Math.max(0, this.nitro - 28 * dt);
+        this.nitro = Math.max(0, this.nitro - 26 * dt);
       } else {
-        this.nitro = Math.min(100, this.nitro + 10 * dt);
+        this.nitro = Math.min(100, this.nitro + 12 * dt);
       }
 
-      const topSpeed = this.cfg.maxSpeed * (nitroActive ? 1.42 : 1.0);
-      const accel = this.cfg.accel * (nitroActive ? 1.55 : 1.0);
+      const boostMult = (nitroActive ? 1.4 : 1.0) * (this.flyTimer > 0 ? 1.25 : 1.0) * (this.shieldTimer > 0 ? 1.18 : 1.0);
+      const topSpeed = this.cfg.maxSpeed * boostMult;
+      const accel = this.cfg.accel * boostMult;
 
       if (input.up) {
         this.speed += accel * dt;
       } else if (input.down) {
-        this.speed -= accel * 0.85 * dt;
+        this.speed -= accel * 0.88 * dt;
       } else {
-        // Natural rolling friction
         this.speed *= Math.pow(0.18, dt);
       }
 
       this.speed = Math.max(-topSpeed * 0.42, Math.min(topSpeed, this.speed));
 
-      // Responsive steering
-      const steerFactor = Math.min(1, Math.abs(this.speed) / 90 + 0.32);
+      const steerFactor = Math.min(1, Math.abs(this.speed) / 90 + 0.34);
       const dir = this.speed >= -5 ? 1 : -1;
       if (input.left) this.angle -= this.cfg.turnSpeed * steerFactor * dir * dt;
       if (input.right) this.angle += this.cfg.turnSpeed * steerFactor * dir * dt;
@@ -107,26 +109,27 @@
       this.vx = Math.cos(this.angle) * this.speed;
       this.vy = Math.sin(this.angle) * this.speed;
 
-      // Move & resolve building collisions smoothly (axis-separated sliding)
       this.x += this.vx * dt;
-      this.resolveBuildings(buildings, true);
+      if (this.flyTimer <= 0) this.resolveBuildings(MapRef.BUILDINGS, true);
       this.y += this.vy * dt;
-      this.resolveBuildings(buildings, false);
+      if (this.flyTimer <= 0) this.resolveBuildings(MapRef.BUILDINGS, false);
 
-      // Keep out of Man Sagar Lake water (3650, 780)
-      const lx = (this.x - 3650) / 335;
-      const ly = (this.y - 780) / 225;
-      const lDist = Math.hypot(lx, ly);
-      if (lDist < 1 && lDist > 0.001) {
-        this.x = 3650 + (lx / lDist) * 335;
-        this.y = 780 + (ly / lDist) * 225;
-        this.speed *= 0.6;
+      // Keep out of Man Sagar Lake water
+      if (this.flyTimer <= 0 && MapRef.LAKE_CENTER) {
+        const lx = (this.x - MapRef.LAKE_CENTER.x) / 365;
+        const ly = (this.y - MapRef.LAKE_CENTER.y) / 255;
+        const lDist = Math.hypot(lx, ly);
+        if (lDist < 1 && lDist > 0.001) {
+          this.x = MapRef.LAKE_CENTER.x + (lx / lDist) * 365;
+          this.y = MapRef.LAKE_CENTER.y + (ly / lDist) * 255;
+          this.speed *= 0.6;
+        }
       }
 
       // Resolve solid landmark monument footprints & Chaupar roundabout fountains
-      if (landmarks) {
-        for (let i = 0; i < landmarks.length; i++) {
-          const lm = landmarks[i];
+      if (this.flyTimer <= 0 && MapRef.LANDMARKS) {
+        for (let i = 0; i < MapRef.LANDMARKS.length; i++) {
+          const lm = MapRef.LANDMARKS[i];
           if (lm.type === 'patrika' || lm.type === 'palace_lake') continue;
           const isFountain = lm.type === 'chaupar' || lm.type === 'circle';
           const minR = isFountain ? 38 : 54;
@@ -141,42 +144,44 @@
         }
       }
 
-      // World boundaries
-      this.x = Math.max(80, Math.min(worldW - 80, this.x));
-      this.y = Math.max(80, Math.min(worldH - 80, this.y));
+      this.x = Math.max(80, Math.min(MapRef.WORLD_WIDTH - 80, this.x));
+      this.y = Math.max(80, Math.min(MapRef.WORLD_HEIGHT - 80, this.y));
 
       return nitroActive;
     }
 
     syncMesh3D(dt, input, nitroActive) {
       if (!this.mesh3d) return;
-      const { root, bodyGrp, rearW, frontW, shieldMesh, flameMesh } = this.mesh3d;
-      root.position.set(this.x, 0, this.y);
+      const { root, bodyGrp, rearW, frontW, shieldMesh, wingsGroup, parcelBox, flameMesh } = this.mesh3d;
+      const hoverY = this.flyTimer > 0 ? 22 + Math.sin(performance.now() * 0.01) * 3 : 0;
+      root.position.set(this.x, hoverY, this.y);
       root.rotation.y = -this.angle;
 
-      // Dynamic banking into turns & subtle wheelie under Nitro
       const steerInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       const speedRatio = Math.min(1.2, Math.abs(this.speed) / this.cfg.maxSpeed);
-      const targetLean = steerInput * 0.28 * speedRatio;
-      const targetPitch = nitroActive ? 0.14 : (input.down ? -0.08 : 0);
+      const targetLean = steerInput * 0.3 * speedRatio;
+      const targetPitch = nitroActive || this.flyTimer > 0 ? 0.14 : (input.down ? -0.08 : 0);
       bodyGrp.rotation.x += (targetLean - bodyGrp.rotation.x) * Math.min(1, 12 * dt);
       bodyGrp.rotation.z += (targetPitch - bodyGrp.rotation.z) * Math.min(1, 10 * dt);
 
-      // Spin wheels
       const spin = (this.speed * dt) / 5.5;
       rearW.rotation.z -= spin;
       frontW.rotation.z -= spin;
 
-      // Shield & Nitro Flame
       shieldMesh.visible = this.shieldTimer > 0;
-      if (shieldMesh.visible) shieldMesh.rotation.y += 2.5 * dt;
+      if (shieldMesh.visible) shieldMesh.rotation.y += 2.6 * dt;
 
-      flameMesh.visible = !!nitroActive;
-      if (nitroActive) {
+      if (wingsGroup) wingsGroup.visible = this.flyTimer > 0;
+      if (parcelBox) {
+        parcelBox.visible = this.hasParcel;
+        if (this.hasParcel) parcelBox.rotation.y += 2.2 * dt;
+      }
+
+      flameMesh.visible = !!nitroActive || this.flyTimer > 0;
+      if (flameMesh.visible) {
         flameMesh.scale.set(1, 0.8 + Math.random() * 0.5, 1);
       }
 
-      // Invulnerability blink
       bodyGrp.visible = this.invulnTimer <= 0 || Math.floor(this.invulnTimer * 14) % 2 === 0;
     }
 
@@ -199,13 +204,13 @@
   }
 
   class TrafficUnit {
-    constructor(type, nodeA, nodeB, MapRef) {
+    constructor(type, nodeA, nodeB, MapRef, options = {}) {
       this.type = type; // 'auto' | 'bus' | 'suv' | 'rival' | 'cow'
       this.fromNode = nodeA;
       this.toNode = nodeB;
       const na = MapRef.NODES[nodeA];
       const nb = MapRef.NODES[nodeB];
-      const t = Math.random();
+      const t = options.spawnAtNode ? 0.05 : Math.random();
       this.x = na.x + (nb.x - na.x) * t;
       this.y = na.y + (nb.y - na.y) * t;
       this.angle = Math.atan2(nb.y - na.y, nb.x - na.x);
@@ -213,39 +218,31 @@
       this.vx = 0;
       this.vy = 0;
 
+      this.isParcelRacer = !!options.isParcelRacer;
+      this.racerName = options.racerName || null;
+      this.hasParcel = false;
+
       if (type === 'auto') {
         this.baseSpeed = 165 + Math.random() * 55;
         this.radius = 18;
-        this.w = 34;
-        this.h = 20;
       } else if (type === 'bus') {
         this.baseSpeed = 125 + Math.random() * 25;
         this.radius = 28;
-        this.w = 58;
-        this.h = 26;
       } else if (type === 'suv') {
         this.baseSpeed = 215 + Math.random() * 65;
         this.radius = 22;
-        this.w = 44;
-        this.h = 22;
       } else if (type === 'rival') {
-        this.baseSpeed = 260 + Math.random() * 70;
+        this.baseSpeed = this.isParcelRacer ? (335 + Math.random() * 45) : (265 + Math.random() * 65);
         this.radius = 16;
-        this.w = 32;
-        this.h = 15;
         const colors = ['#f5c518', '#9d4edd', '#f77f00', '#e63946'];
-        this.color = colors[Math.floor(Math.random() * colors.length)];
+        this.color = options.color || colors[Math.floor(Math.random() * colors.length)];
       } else {
-        // Stray Cow in Pink City!
-        this.baseSpeed = 26 + Math.random() * 20;
+        this.baseSpeed = 24 + Math.random() * 18;
         this.radius = 16;
-        this.w = 30;
-        this.h = 16;
       }
-      this.laneOffset = (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 14);
     }
 
-    update(dt, MapRef, player) {
+    update(dt, MapRef, player, parcelGoal) {
       if (this.stunTimer > 0) {
         this.stunTimer = Math.max(0, this.stunTimer - dt);
         this.x += this.vx * dt;
@@ -253,7 +250,6 @@
         this.vx *= Math.pow(0.03, dt);
         this.vy *= Math.pow(0.03, dt);
         this.angle += 5 * dt;
-        // Prevent flying into buildings
         for (let i = 0; i < MapRef.BUILDINGS.length; i++) {
           const b = MapRef.BUILDINGS[i];
           if (this.x + this.radius > b.x && this.x - this.radius < b.x + b.w &&
@@ -273,23 +269,40 @@
       const dy = target.y - this.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist < 42) {
-        // Pick next connected road node (prefer not reversing)
+      if (dist < 44) {
         const neighbors = MapRef.EDGES.filter(([a, b]) => a === this.toNode || b === this.toNode)
           .map(([a, b]) => (a === this.toNode ? b : a));
         const forward = neighbors.filter((n) => n !== this.fromNode);
         const choices = forward.length > 0 ? forward : neighbors;
         this.fromNode = this.toNode;
-        this.toNode = choices[Math.floor(Math.random() * choices.length)];
+
+        // Competitive Rival Racers steer via road graph toward parcelGoal!
+        if (this.isParcelRacer && parcelGoal) {
+          let bestNext = choices[0];
+          let bestScore = Infinity;
+          for (const cand of choices) {
+            const cn = MapRef.NODES[cand];
+            const dGoal = Math.hypot(cn.x - parcelGoal.x, cn.y - parcelGoal.y);
+            if (dGoal < bestScore) {
+              bestScore = dGoal;
+              bestNext = cand;
+            }
+          }
+          this.toNode = bestNext;
+        } else {
+          this.toNode = choices[Math.floor(Math.random() * choices.length)];
+        }
       }
 
-      // Rival riders occasionally veer slightly toward moving player; all traffic brakes for stationary rider
       let desiredAngle = Math.atan2(dy, dx);
       let speedMult = 1.0;
       const pd = Math.hypot(player.x - this.x, player.y - this.y);
-      if (pd < 120 && Math.abs(player.speed) < 35) {
+
+      if (this.isParcelRacer && parcelGoal && Math.hypot(parcelGoal.x - this.x, parcelGoal.y - this.y) < 160) {
+        desiredAngle = Math.atan2(parcelGoal.y - this.y, parcelGoal.x - this.x);
+      } else if (pd < 120 && Math.abs(player.speed) < 35) {
         speedMult = 0;
-      } else if (this.type === 'rival' && pd < 240 && player.invulnTimer <= 0 && Math.abs(player.speed) > 25) {
+      } else if (this.type === 'rival' && !this.hasParcel && pd < 220 && player.invulnTimer <= 0 && Math.abs(player.speed) > 25) {
         desiredAngle = Math.atan2(player.y - this.y, player.x - this.x);
       }
 
@@ -302,6 +315,11 @@
       if (!this.mesh3d) return;
       this.mesh3d.position.set(this.x, this.stunTimer > 0 ? Math.abs(Math.sin(this.stunTimer * 14)) * 10 : 0, this.y);
       this.mesh3d.rotation.y = -this.angle;
+      const stolenParcel = this.mesh3d.getObjectByName('stolenParcel');
+      if (stolenParcel) {
+        stolenParcel.visible = this.hasParcel;
+        if (this.hasParcel) stolenParcel.rotation.y += 0.08;
+      }
     }
 
     knockback(fx, fy, duration) {

@@ -53,12 +53,14 @@
           <div class="bar-track"><div class="bar-fill nitro-fill" id="hud-nitro-bar"></div></div>
         </div>
       </div>
+      <div class="speed-pill" id="hud-speed">0 KM/H</div>
     </div>
 
-    <!-- Top Center: Active Order Phone Card -->
+    <!-- Top Center: Active Parcel Race Phone Card -->
     <div class="hud-panel hud-order-card" id="hud-order-card">
       <div class="order-header">
-        <span class="order-status-pill" id="order-status-pill">PICKUP</span>
+        <span class="order-status-pill" id="order-status-pill">RACE TO PARCEL</span>
+        <span class="order-holder" id="order-holder">UNCLAIMED</span>
         <span class="order-timer" id="order-timer">45s</span>
       </div>
       <div class="order-title" id="order-title">Pyaz Kachori — Rawat Mishtan</div>
@@ -72,6 +74,9 @@
         <span id="order-distance">420m</span>
       </div>
     </div>
+
+    <!-- Viral Meme Callout Banner -->
+    <div id="meme-banner" class="meme-banner hidden">BOLO ZUBAAN KESARI!</div>
 
     <!-- Top Right: Minimap & Controls -->
     <div class="hud-top-right">
@@ -97,13 +102,13 @@
         <span class="slot-key">E</span>
         <span class="slot-icon">🩴</span>
         <span class="slot-name">Chappal</span>
-        <span class="slot-count" id="count-chappal">3</span>
+        <span class="slot-count" id="count-chappal">5</span>
       </button>
       <button class="arsenal-slot" id="slot-bomb" title="Drop Sutli Bomb (Q or Right Click)">
         <span class="slot-key">Q</span>
         <span class="slot-icon">🧨</span>
         <span class="slot-name">Sutli Bomb</span>
-        <span class="slot-count" id="count-bomb">2</span>
+        <span class="slot-count" id="count-bomb">3</span>
       </button>
       <button class="arsenal-slot" id="slot-horn" title="Desi Horn Blast (Space / H)">
         <span class="slot-key">SPACE</span>

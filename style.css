@@ -985,3 +985,62 @@ html, body {
   white-space: nowrap;
 }
 
+.speed-pill {
+  margin-top: 8px;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--turmeric);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 7px;
+  padding: 4px 8px;
+}
+
+.order-holder {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--sandstone);
+}
+
+.order-holder.stolen {
+  background: rgba(230, 57, 70, 0.85);
+  color: #fff;
+  animation: pulse 0.5s infinite alternate;
+}
+
+.order-holder.yours {
+  background: rgba(42, 157, 143, 0.85);
+  color: #fff;
+}
+
+.meme-banner {
+  position: fixed;
+  top: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 24px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  border: 2px solid #fff8f0;
+  color: #fff;
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 30;
+  pointer-events: none;
+  animation: memePop 0.25s ease-out;
+}
+
+@keyframes memePop {
+  from { opacity: 0; transform: translateX(-50%) scale(0.75); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+

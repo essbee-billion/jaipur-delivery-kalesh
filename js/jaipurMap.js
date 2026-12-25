@@ -1,192 +1,232 @@
-// Accurate Jaipur Road Network, Landmarks, Buildings & Renderer
+// Geographically Accurate Jaipur Map (Projected from Real Lat/Lng Coordinates)
 (function (global) {
-  const WORLD_WIDTH = 4800;
-  const WORLD_HEIGHT = 5200;
+  const WORLD_WIDTH = 6000;
+  const WORLD_HEIGHT = 8600;
 
-  // Road Graph Nodes (x, y, zoneName)
+  // Real-world GPS -> World (x, z) projection centered on Jaipur, Rajasthan
+  function project(lat, lng) {
+    return {
+      x: Math.round(250 + (lng - 75.735) * 44000),
+      y: Math.round(250 + (26.995 - lat) * 48000)
+    };
+  }
+
+  function node(lat, lng, name) {
+    const p = project(lat, lng);
+    return { x: p.x, y: p.y, name, lat, lng };
+  }
+
+  // Real Jaipur Road Junctions & Zones
   const NODES = {
-    // North & Hills
-    nahargarh: { x: 1150, y: 850, name: 'Nahargarh Fort Road' },
-    amerFort: { x: 4150, y: 380, name: 'Amer Fort Gate' },
-    jalMahal: { x: 3420, y: 950, name: 'Amer Road (Jal Mahal)' },
-    zorawarGate: { x: 3000, y: 1280, name: 'Zorawar Singh Gate' },
+    // North Aravalli Hills & Amer Corridor
+    amerFort: node(26.9855, 75.8513, 'Amer Fort Gate'),
+    jaigarhFort: node(26.9830, 75.8452, 'Jaigarh Fort Ridge'),
+    kanakVrindavan: node(26.9680, 75.8475, 'Kanak Ghati (Amer Rd)'),
+    jalMahal: node(26.9530, 75.8452, 'Jal Mahal Promenade (Amer Rd)'),
+    zorawarGate: node(26.9335, 75.8335, 'Zorawar Singh Gate'),
+    nahargarh: node(26.9373, 75.8155, 'Nahargarh Fort Road'),
 
-    // Walled City (Pink City Grid)
-    nwCorner: { x: 1450, y: 1280, name: 'Nahargarh Road' },
-    cityPalaceN: { x: 2350, y: 1280, name: 'Brahmpuri / Palace North' },
-    hawaMahalN: { x: 2700, y: 1280, name: 'Subhash Chowk' },
+    // Walled Pink City Grid (Sawai Jai Singh's 9-Square Chowkri Plan)
+    nahargarhRdN: node(26.9310, 75.8065, 'Brahmpuri / Nahargarh Rd'),
+    cityPalaceN: node(26.9295, 75.8215, 'Govind Dev Ji / City Palace N'),
+    subhashChowk: node(26.9292, 75.8285, 'Subhash Chowk'),
 
-    chandpole: { x: 1450, y: 1750, name: 'Chandpole Gate' },
-    chotiChaupar: { x: 1950, y: 1750, name: 'Choti Chaupar' },
-    tripolia: { x: 2350, y: 1750, name: 'Tripolia Bazaar' },
-    badiChaupar: { x: 2700, y: 1750, name: 'Badi Chaupar' },
-    ramganj: { x: 3200, y: 1750, name: 'Ramganj Bazaar' },
+    chandpole: node(26.9255, 75.8054, 'Chandpole Gate'),
+    chotiChaupar: node(26.9250, 75.8130, 'Choti Chaupar'),
+    tripolia: node(26.9239, 75.8200, 'Tripolia Bazaar (Isarlat)'),
+    badiChaupar: node(26.9232, 75.8268, 'Badi Chaupar'),
+    ramganj: node(26.9222, 75.8345, 'Ramganj Chaupar'),
+    surajpole: node(26.9212, 75.8415, 'Surajpole Gate'),
 
-    sindhiCamp: { x: 1450, y: 2250, name: 'Sindhi Camp Bus Stand' },
-    ajmeriGateN: { x: 1950, y: 2250, name: 'Kishanpole Bazaar' },
-    bapuBazaar: { x: 2350, y: 2250, name: 'Bapu Bazaar' },
-    sanganeriGate: { x: 2700, y: 2250, name: 'Sanganeri Gate' },
-    ghatGate: { x: 3200, y: 2250, name: 'Ghat Gate' },
+    kishanpoleMid: node(26.9195, 75.8144, 'Kishanpole Bazaar'),
+    chauraRastaMid: node(26.9195, 75.8197, 'Chaura Rasta'),
+    johariMid: node(26.9195, 75.8252, 'Johari Bazaar'),
 
-    // West & MI Road
-    vaishali: { x: 650, y: 2850, name: 'Vaishali Nagar (Amrapali)' },
-    station: { x: 1100, y: 2500, name: 'Jaipur Junction Station' },
-    miWest: { x: 1450, y: 2500, name: 'MI Road (Khasa Kothi)' },
-    ajmeriGate: { x: 1950, y: 2500, name: 'MI Road (Ajmeri Gate)' },
-    panchBatti: { x: 2350, y: 2500, name: 'MI Road (Panch Batti)' },
-    newGate: { x: 2700, y: 2500, name: 'MI Road (New Gate)' },
-    transportNagar: { x: 3650, y: 2450, name: 'Transport Nagar' },
+    sindhiCamp: node(26.9225, 75.7995, 'Sindhi Camp Bus Stand'),
+    ajmeriGate: node(26.9170, 75.8158, 'Ajmeri Gate'),
+    newGate: node(26.9172, 75.8195, 'New Gate'),
+    sanganeriGate: node(26.9175, 75.8240, 'Sanganeri Gate'),
+    ghatGate: node(26.9168, 75.8325, 'Ghat Gate'),
+    transportNagar: node(26.9105, 75.8485, 'Transport Nagar (NH-21)'),
 
-    // Central & Parks
-    civilLines: { x: 1450, y: 3150, name: 'Civil Lines' },
-    statueCircle: { x: 1950, y: 3000, name: 'Statue Circle' },
-    albertHallN: { x: 2700, y: 2780, name: 'Ram Niwas Garden' },
-    rajaPark: { x: 3500, y: 2950, name: 'Raja Park' },
+    // West & MI Road Corridor
+    vaishali: node(26.9120, 75.7440, 'Vaishali Nagar (Amrapali)'),
+    queensRd: node(26.9135, 75.7640, 'Queens Road'),
+    jaipurJunction: node(26.9196, 75.7878, 'Jaipur Junction Station'),
+    khasaKothi: node(26.9205, 75.7975, 'Khasa Kothi Circle (MI Rd)'),
+    panchBatti: node(26.9162, 75.8105, 'Panch Batti (MI Rd)'),
 
-    // Tonk Road & JLN Marg
-    rambagh: { x: 2350, y: 3400, name: 'Rambagh Circle (Tonk Rd)' },
-    birlaMandir: { x: 2850, y: 3350, name: 'Birla Mandir (JLN Marg)' },
-    sodala: { x: 1450, y: 3650, name: 'Sodala (Ajmer Rd)' },
+    // Central Jaipur, Parks & Circles
+    civilLines: node(26.9070, 75.7860, 'Civil Lines'),
+    statueCircle: node(26.9098, 75.8058, 'Statue Circle'),
+    albertHall: node(26.9126, 75.8195, 'Ram Niwas Garden (Albert Hall)'),
+    narayanSingh: node(26.9030, 75.8165, 'Narayan Singh Circle'),
+    rajaPark: node(26.8990, 75.8330, 'Raja Park (Govind Marg)'),
 
-    // South Jaipur
-    mansarovar: { x: 1150, y: 4150, name: 'Mansarovar (Shipra Path)' },
-    gopalpura: { x: 2350, y: 4050, name: 'Gopalpura Bypass (Tonk Rd)' },
-    mnitJln: { x: 2850, y: 4050, name: 'JLN Marg (MNIT)' },
-    wtpMalviya: { x: 3400, y: 4150, name: 'Malviya Nagar (WTP / GT)' },
+    sodala: node(26.8970, 75.7740, 'Sodala (Ajmer Rd)'),
+    rambagh: node(26.8982, 75.8082, 'Rambagh Circle (Tonk Rd)'),
+    birlaMandir: node(26.8921, 75.8155, 'Birla Mandir / Moti Dungri (JLN)'),
 
-    patrikaGate: { x: 2850, y: 4650, name: 'Patrika Gate (Jawahar Circle)' },
-    tonkSouth: { x: 2350, y: 4650, name: 'Durgapura (Tonk Rd)' },
-    airport: { x: 3400, y: 4850, name: 'Jaipur Airport (Sanganer)' }
+    // South Jaipur (Tonk Road, JLN Marg, Mansarovar, Malviya Nagar)
+    jkk: node(26.8765, 75.8090, 'Jawahar Kala Kendra (JLN Marg)'),
+    tonkGopalpura: node(26.8630, 75.7960, 'Gopalpura Bypass (Tonk Rd)'),
+    mansarovar: node(26.8650, 75.7580, 'Mansarovar (Shipra Path)'),
+    mnitJln: node(26.8620, 75.8105, 'MNIT / Malviya Nagar (JLN)'),
+    wtpMalviya: node(26.8535, 75.8065, 'World Trade Park / GT'),
+    durgapura: node(26.8460, 75.7940, 'Durgapura (Tonk Rd)'),
+    patrikaGate: node(26.8414, 75.8010, 'Patrika Gate (Jawahar Circle)'),
+    airport: node(26.8289, 75.8056, 'Jaipur International Airport')
   };
 
-  // Road Connections: [nodeA, nodeB, roadName, width, isPinkCity]
+  // Real Jaipur Road Connections: [nodeA, nodeB, roadName, width, isPinkCity, isDivided]
   const EDGES = [
-    ['nahargarh', 'nwCorner', 'Nahargarh Hill Road', 76, false],
-    ['amerFort', 'jalMahal', 'Amer Road', 96, false],
-    ['jalMahal', 'zorawarGate', 'Amer Road', 100, false],
-    ['zorawarGate', 'hawaMahalN', 'Subhash Chowk Rd', 90, true],
+    // Amer & Nahargarh
+    ['amerFort', 'kanakVrindavan', 'Amer Road (NH-248)', 96, false, true],
+    ['jaigarhFort', 'amerFort', 'Jaigarh - Amer Hill Rd', 72, false, false],
+    ['kanakVrindavan', 'jalMahal', 'Amer Road (Lakefront)', 100, false, true],
+    ['jalMahal', 'zorawarGate', 'Amer Road', 100, false, true],
+    ['zorawarGate', 'subhashChowk', 'Subhash Chowk Rd', 92, true, false],
+    ['nahargarh', 'jaigarhFort', 'Aravalli Ridge Road', 70, false, false],
+    ['nahargarh', 'nahargarhRdN', 'Nahargarh Fort Ghat Rd', 74, false, false],
 
-    // Pink City Grid
-    ['nwCorner', 'cityPalaceN', 'Gangauri Bazaar', 84, true],
-    ['cityPalaceN', 'hawaMahalN', 'Sireh Deori North', 84, true],
-    ['hawaMahalN', 'zorawarGate', 'Amer Gate Rd', 84, true],
+    // Pink City Grid (East-West)
+    ['nahargarhRdN', 'cityPalaceN', 'Purani Basti / Brahmpuri', 84, true, false],
+    ['cityPalaceN', 'subhashChowk', 'Sireh Deori North', 84, true, false],
+    ['subhashChowk', 'zorawarGate', 'Amer Gate Marg', 86, true, false],
 
-    ['nwCorner', 'chandpole', 'Nahargarh Road', 84, true],
-    ['cityPalaceN', 'tripolia', 'Palace Marg', 84, true],
-    ['hawaMahalN', 'badiChaupar', 'Sireh Deori Bazaar', 96, true],
+    ['chandpole', 'chotiChaupar', 'Chandpole Bazaar', 100, true, false],
+    ['chotiChaupar', 'tripolia', 'Tripolia Bazaar', 100, true, false],
+    ['tripolia', 'badiChaupar', 'Tripolia Bazaar', 100, true, false],
+    ['badiChaupar', 'ramganj', 'Ramganj Bazaar', 94, true, false],
+    ['ramganj', 'surajpole', 'Surajpole Bazaar', 90, true, false],
 
-    ['chandpole', 'chotiChaupar', 'Chandpole Bazaar', 98, true],
-    ['chotiChaupar', 'tripolia', 'Tripolia Bazaar', 98, true],
-    ['tripolia', 'badiChaupar', 'Tripolia Bazaar', 98, true],
-    ['badiChaupar', 'ramganj', 'Ramganj Bazaar', 92, true],
+    ['kishanpoleMid', 'chauraRastaMid', 'Bapu / Nehru Bazaar', 84, true, false],
+    ['chauraRastaMid', 'johariMid', 'Bapu Bazaar', 84, true, false],
 
-    ['chandpole', 'sindhiCamp', 'Station Link Rd', 92, false],
-    ['chotiChaupar', 'ajmeriGateN', 'Kishanpole Bazaar', 90, true],
-    ['tripolia', 'bapuBazaar', 'Chaura Rasta', 88, true],
-    ['badiChaupar', 'sanganeriGate', 'Johari Bazaar', 96, true],
-    ['ramganj', 'ghatGate', 'Ghat Gate Rd', 86, true],
+    ['ajmeriGate', 'newGate', 'Pink City South Wall Rd', 90, true, false],
+    ['newGate', 'sanganeriGate', 'MI Road / Bapu Link', 96, true, false],
+    ['sanganeriGate', 'ghatGate', 'Agra Road Link', 94, true, false],
 
-    ['sindhiCamp', 'ajmeriGateN', 'Sansar Chandra Rd', 94, false],
-    ['ajmeriGateN', 'bapuBazaar', 'Bapu Bazaar', 84, true],
-    ['bapuBazaar', 'sanganeriGate', 'Bapu Bazaar', 84, true],
-    ['sanganeriGate', 'ghatGate', 'Agra Road Link', 90, true],
+    // Pink City Grid (North-South)
+    ['nahargarhRdN', 'chandpole', 'Nahargarh Road', 84, true, false],
+    ['cityPalaceN', 'tripolia', 'City Palace Marg', 86, true, false],
+    ['subhashChowk', 'badiChaupar', 'Hawa Mahal / Sireh Deori Rd', 96, true, false],
 
-    // MI Road & Station
-    ['vaishali', 'station', 'Queens Road / Ajmer Rd', 100, false],
-    ['vaishali', 'civilLines', 'Sirsi - Civil Lines Rd', 94, false],
-    ['vaishali', 'mansarovar', 'New Sanganer Bypass', 96, false],
-    ['station', 'miWest', 'Station Road', 104, false],
-    ['sindhiCamp', 'miWest', 'Station - MI Link', 96, false],
-    ['miWest', 'ajmeriGate', 'MI Road', 110, false],
-    ['ajmeriGateN', 'ajmeriGate', 'Ajmeri Gate', 94, false],
-    ['ajmeriGate', 'panchBatti', 'MI Road', 110, false],
-    ['panchBatti', 'newGate', 'MI Road', 110, false],
-    ['sanganeriGate', 'newGate', 'Sanganeri Gate', 96, false],
-    ['newGate', 'ghatGate', 'Ghat Gate Link', 92, false],
-    ['ghatGate', 'transportNagar', 'Agra Road (NH-21)', 106, false],
-    ['ramganj', 'transportNagar', 'Galta Bypass', 90, false],
+    ['chandpole', 'sindhiCamp', 'Station - Chandpole Link', 94, false, false],
+    ['chotiChaupar', 'kishanpoleMid', 'Kishanpole Bazaar', 90, true, false],
+    ['kishanpoleMid', 'ajmeriGate', 'Kishanpole Bazaar', 90, true, false],
+    ['tripolia', 'chauraRastaMid', 'Chaura Rasta', 88, true, false],
+    ['chauraRastaMid', 'newGate', 'Chaura Rasta', 88, true, false],
+    ['badiChaupar', 'johariMid', 'Johari Bazaar', 96, true, false],
+    ['johariMid', 'sanganeriGate', 'Johari Bazaar', 96, true, false],
+    ['ramganj', 'ghatGate', 'Ghat Gate Bazaar', 88, true, false],
+    ['surajpole', 'transportNagar', 'Galta / Agra Bypass', 92, false, false],
+    ['ghatGate', 'transportNagar', 'Agra Road (NH-21)', 106, false, true],
 
-    // Central & Parks
-    ['miWest', 'civilLines', 'Bhawani Singh West', 96, false],
-    ['ajmeriGate', 'statueCircle', 'Bhagwan Das Rd', 96, false],
-    ['panchBatti', 'statueCircle', 'Prithviraj Rd', 92, false],
-    ['newGate', 'albertHallN', 'JLN Marg North', 106, false],
-    ['albertHallN', 'rajaPark', 'Govind Marg', 96, false],
-    ['ghatGate', 'rajaPark', 'Janta Colony Rd', 90, false],
-    ['transportNagar', 'rajaPark', 'Transport Nagar Link', 92, false],
+    // Station Rd & MI Road
+    ['vaishali', 'queensRd', 'Amrapali Marg', 100, false, true],
+    ['queensRd', 'jaipurJunction', 'Ajmer - Station Rd', 102, false, true],
+    ['queensRd', 'civilLines', 'Queens Road', 96, false, false],
+    ['vaishali', 'mansarovar', '200 Ft Bypass (Ajmer Rd)', 104, false, true],
 
-    // Tonk Road & JLN Marg
-    ['civilLines', 'statueCircle', 'Raj Bhawan Rd', 92, false],
-    ['civilLines', 'sodala', 'Hawa Sadak', 96, false],
-    ['statueCircle', 'rambagh', 'Bhawani Singh Rd', 102, false],
-    ['albertHallN', 'birlaMandir', 'JLN Marg', 114, false],
-    ['rambagh', 'birlaMandir', 'JLN - Tonk Link', 100, false],
-    ['rajaPark', 'birlaMandir', 'Tilak Nagar Rd', 92, false],
-    ['rajaPark', 'wtpMalviya', 'Malviya Nagar Link', 96, false],
+    ['jaipurJunction', 'khasaKothi', 'Station Road', 104, false, true],
+    ['khasaKothi', 'sindhiCamp', 'Sansar Chandra Rd', 96, false, false],
+    ['sindhiCamp', 'chandpole', 'Sansar Chandra - Chandpole', 92, false, false],
+    ['khasaKothi', 'panchBatti', 'MI Road (Mirza Ismail Rd)', 110, false, true],
+    ['panchBatti', 'ajmeriGate', 'MI Road', 110, false, true],
+    ['panchBatti', 'statueCircle', 'Bhagwan Das Rd', 98, false, false],
 
-    // South Jaipur
-    ['sodala', 'mansarovar', 'New Sanganer Rd', 102, false],
-    ['sodala', 'gopalpura', 'Gopalpura Bypass', 104, false],
-    ['rambagh', 'gopalpura', 'Tonk Road', 114, false],
-    ['birlaMandir', 'mnitJln', 'JLN Marg', 114, false],
-    ['mansarovar', 'gopalpura', 'Gopalpura Bypass', 104, false],
-    ['gopalpura', 'mnitJln', 'Gopalpura - JLN Link', 102, false],
-    ['mnitJln', 'wtpMalviya', 'Gaurav Tower Marg', 104, false],
-    ['gopalpura', 'tonkSouth', 'Tonk Road South', 110, false],
-    ['mnitJln', 'patrikaGate', 'JLN Marg South', 114, false],
-    ['tonkSouth', 'patrikaGate', 'Jawahar Circle Link', 102, false],
-    ['wtpMalviya', 'airport', 'Malviya - Airport Rd', 98, false],
-    ['patrikaGate', 'airport', 'Airport Approach Rd', 108, false]
+    // Central Jaipur
+    ['khasaKothi', 'civilLines', 'Jacob Road', 96, false, false],
+    ['civilLines', 'statueCircle', 'Sardar Patel Marg', 96, false, false],
+    ['civilLines', 'sodala', 'Hawa Sadak (Ajmer Rd)', 100, false, true],
+    ['statueCircle', 'rambagh', 'Prithviraj / Bhawani Singh Rd', 102, false, true],
+    ['newGate', 'albertHall', 'Ram Niwas Garden Rd', 100, false, true],
+    ['albertHall', 'narayanSingh', 'JLN Marg', 112, false, true],
+    ['statueCircle', 'narayanSingh', 'Bhawani Singh Rd', 102, false, true],
+    ['narayanSingh', 'rambagh', 'Tonk / Bhawani Link', 100, false, true],
+    ['narayanSingh', 'birlaMandir', 'JLN Marg', 114, false, true],
+    ['narayanSingh', 'rajaPark', 'Govind Marg', 96, false, false],
+    ['ghatGate', 'rajaPark', 'Adarsh Nagar Rd', 92, false, false],
+    ['transportNagar', 'rajaPark', 'Transport Nagar - Raja Park', 92, false, false],
+
+    // South Jaipur (Tonk Road & JLN Marg)
+    ['sodala', 'mansarovar', 'New Sanganer Road', 104, false, true],
+    ['sodala', 'rambagh', 'Sahakar Marg', 98, false, false],
+    ['rambagh', 'jkk', 'Tonk Road', 112, false, true],
+    ['birlaMandir', 'jkk', 'JLN Marg', 114, false, true],
+    ['rajaPark', 'birlaMandir', 'Tilak Nagar Marg', 92, false, false],
+    ['rajaPark', 'mnitJln', 'Jawahar Nagar Bypass', 96, false, false],
+
+    ['mansarovar', 'tonkGopalpura', 'Gopalpura Bypass', 106, false, true],
+    ['jkk', 'tonkGopalpura', 'Tonk Road', 112, false, true],
+    ['jkk', 'mnitJln', 'JLN Marg', 114, false, true],
+    ['tonkGopalpura', 'mnitJln', 'Gopalpura Bypass', 106, false, true],
+    ['tonkGopalpura', 'durgapura', 'Tonk Road South', 110, false, true],
+    ['mnitJln', 'wtpMalviya', 'JLN Marg', 114, false, true],
+    ['wtpMalviya', 'patrikaGate', 'JLN Marg South', 114, false, true],
+    ['durgapura', 'patrikaGate', 'Jawahar Circle Link', 102, false, true],
+    ['patrikaGate', 'airport', 'Airport Approach Rd', 108, false, true],
+    ['durgapura', 'airport', 'Tonk - Sanganer Rd', 100, false, false]
   ];
 
-  // Accurate Jaipur Landmarks for Pickups, Dropoffs & Visuals
+  // Real Jaipur Landmarks Placed at Accurate GPS Positions (offset slightly off road centers where appropriate)
+  function lmAt(id, name, nodeId, lat, lng, type, color, desc, dx = 0, dy = 0) {
+    const p = project(lat, lng);
+    return { id, name, node: nodeId, x: p.x + dx, y: p.y + dy, type, color, desc };
+  }
+
   const LANDMARKS = [
-    { id: 'lm_amer', name: 'Amer Fort', node: 'amerFort', x: 4280, y: 280, type: 'fort', color: '#e9c46a', desc: 'Maota Lake & Sheesh Mahal' },
-    { id: 'lm_jalmahal', name: 'Jal Mahal', node: 'jalMahal', x: 3650, y: 780, type: 'palace_lake', color: '#4cc9f0', desc: 'Man Sagar Lake' },
-    { id: 'lm_nahargarh', name: 'Nahargarh Fort', node: 'nahargarh', x: 1020, y: 740, type: 'fort', color: '#f4a261', desc: 'Aravalli Ridge' },
-    { id: 'lm_hawamahal', name: 'Hawa Mahal', node: 'badiChaupar', x: 2810, y: 1510, type: 'hawamahal', color: '#ef8368', desc: 'Palace of Winds', labelDy: -75 },
-    { id: 'lm_citypalace', name: 'City Palace', node: 'tripolia', x: 2300, y: 1480, type: 'palace', color: '#f4a261', desc: 'Jantar Mantar & Palace', labelDy: -75 },
-    { id: 'lm_chotichaupar', name: 'Choti Chaupar', node: 'chotiChaupar', x: 1950, y: 1750, type: 'chaupar', color: '#e76f51', desc: 'Tripolia West' },
-    { id: 'lm_badichaupar', name: 'Badi Chaupar', node: 'badiChaupar', x: 2700, y: 1750, type: 'chaupar', color: '#e76f51', desc: 'Pink City Heart' },
-    { id: 'lm_johari', name: 'LMB (Johari Bazaar)', node: 'sanganeriGate', x: 2790, y: 2040, type: 'shop', color: '#f5c518', desc: 'Famous Ghewar & Sweets' },
-    { id: 'lm_rawat', name: 'Rawat Mishtan (Sindhi Camp)', node: 'sindhiCamp', x: 1320, y: 2250, type: 'shop', color: '#f5c518', desc: 'Hot Pyaz Kachori' },
-    { id: 'lm_station', name: 'Jaipur Junction', node: 'station', x: 1020, y: 2360, type: 'station', color: '#90e0ef', desc: 'Railway Station' },
-    { id: 'lm_rajmandir', name: 'Raj Mandir Cinema', node: 'ajmeriGate', x: 2090, y: 2595, type: 'cinema', color: '#ff8fab', desc: 'MI Road Icon' },
-    { id: 'lm_lassiwala', name: 'Lassiwala (MI Road)', node: 'panchBatti', x: 2360, y: 2410, type: 'shop', color: '#f5c518', desc: 'Kulhad Lassi Since 1944' },
-    { id: 'lm_alberthall', name: 'Albert Hall Museum', node: 'albertHallN', x: 2700, y: 2950, type: 'museum', color: '#e9c46a', desc: 'Ram Niwas Garden' },
-    { id: 'lm_statue', name: 'Statue Circle', node: 'statueCircle', x: 1950, y: 3000, type: 'circle', color: '#f4a261', desc: 'Cold Coffee Hub' },
-    { id: 'lm_rajapark', name: 'Raja Park Food Street', node: 'rajaPark', x: 3580, y: 2920, type: 'market', color: '#ff9f1c', desc: 'Chaat & Momos' },
-    { id: 'lm_birla', name: 'Birla Mandir', node: 'birlaMandir', x: 2990, y: 3340, type: 'temple', color: '#ffffff', desc: 'White Marble Temple' },
-    { id: 'lm_vaishali', name: 'Vaishali Nagar (Amrapali)', node: 'vaishali', x: 560, y: 2780, type: 'market', color: '#a8dadc', desc: 'West Jaipur Hub' },
-    { id: 'lm_mansarovar', name: 'Mansarovar Plaza', node: 'mansarovar', x: 1060, y: 4220, type: 'market', color: '#a8dadc', desc: 'Shipra Path' },
-    { id: 'lm_wtp', name: 'WTP & Gaurav Tower', node: 'wtpMalviya', x: 3510, y: 4140, type: 'mall', color: '#4cc9f0', desc: 'Malviya Nagar' },
-    { id: 'lm_patrika', name: 'Patrika Gate', node: 'patrikaGate', x: 2850, y: 4650, type: 'patrika', color: '#ff6b6b', desc: 'Jawahar Circle' },
-    { id: 'lm_airport', name: 'Jaipur Airport', node: 'airport', x: 3520, y: 4880, type: 'airport', color: '#90e0ef', desc: 'Sanganer Terminal' }
+    lmAt('lm_amer', 'Amer Fort', 'amerFort', 26.9855, 75.8513, 'fort', '#e9c46a', 'Sheesh Mahal & Maota Lake', 120, -45),
+    lmAt('lm_jaigarh', 'Jaigarh Fort', 'jaigarhFort', 26.9851, 75.8456, 'fort', '#d4a373', 'Jaivana Cannon Ridge', -95, -55),
+    lmAt('lm_jalmahal', 'Jal Mahal', 'jalMahal', 26.9530, 75.8467, 'palace_lake', '#4cc9f0', 'Man Sagar Lake', 165, 0),
+    lmAt('lm_nahargarh', 'Nahargarh Fort', 'nahargarh', 26.9373, 75.8155, 'fort', '#f4a261', 'Aravalli Sunset Point', -70, -85),
+    lmAt('lm_citypalace', 'City Palace & Jantar Mantar', 'tripolia', 26.9258, 75.8236, 'palace', '#f4a261', 'Chandra Mahal & Samrat Yantra', -40, -55),
+    lmAt('lm_hawamahal', 'Hawa Mahal', 'badiChaupar', 26.9239, 75.8267, 'hawamahal', '#ef8368', 'Palace of Winds (953 Jharokhas)', -78, -95),
+    lmAt('lm_isarlat', 'Sargasuli (Isar Lat)', 'tripolia', 26.9233, 75.8191, 'tower', '#f6e3c5', '7-Storey Victory Tower', -60, 70),
+    lmAt('lm_chotichaupar', 'Choti Chaupar', 'chotiChaupar', 26.9250, 75.8130, 'chaupar', '#e76f51', 'Pink City West Chaupar', 0, 0),
+    lmAt('lm_badichaupar', 'Badi Chaupar', 'badiChaupar', 26.9232, 75.8268, 'chaupar', '#e76f51', 'Pink City Heart', 0, 0),
+    lmAt('lm_johari', 'LMB (Johari Bazaar)', 'johariMid', 26.9195, 75.8252, 'shop', '#f5c518', 'Famous Ghewar & Kulfi', 82, 0),
+    lmAt('lm_rawat', 'Rawat Mishtan (Sindhi Camp)', 'sindhiCamp', 26.9225, 75.7995, 'shop', '#f5c518', 'Hot Pyaz Kachori Hub', -95, -20),
+    lmAt('lm_station', 'Jaipur Junction', 'jaipurJunction', 26.9196, 75.7878, 'station', '#90e0ef', 'Heritage Railway Station', -60, -90),
+    lmAt('lm_rajmandir', 'Raj Mandir Cinema', 'panchBatti', 26.9150, 75.8101, 'cinema', '#ff8fab', 'MI Road Art Deco Icon', -85, 65),
+    lmAt('lm_lassiwala', 'Lassiwala (MI Road)', 'panchBatti', 26.9162, 75.8105, 'shop', '#f5c518', 'Original Kulhad Lassi Since 1944', 82, -52),
+    lmAt('lm_alberthall', 'Albert Hall Museum', 'albertHall', 26.9116, 75.8195, 'museum', '#e9c46a', 'Ram Niwas Garden', 120, 40),
+    lmAt('lm_statue', 'Statue Circle', 'statueCircle', 26.9098, 75.8058, 'circle', '#f4a261', 'Cold Coffee & Central Park', 0, 0),
+    lmAt('lm_rambagh', 'Rambagh Palace', 'rambagh', 26.8982, 75.8082, 'palace', '#f6e3c5', 'Jewel of Jaipur', -115, 0),
+    lmAt('lm_rajapark', 'Raja Park Food Street', 'rajaPark', 26.8990, 75.8330, 'market', '#ff9f1c', 'Chaat, Rolls & Momos', 85, -30),
+    lmAt('lm_birla', 'Birla Mandir', 'birlaMandir', 26.8921, 75.8155, 'temple', '#ffffff', 'White Marble Temple (Moti Dungri)', 98, -20),
+    lmAt('lm_vaishali', 'Vaishali Nagar (Amrapali)', 'vaishali', 26.9120, 75.7440, 'market', '#a8dadc', 'West Jaipur Hub', -95, -45),
+    lmAt('lm_jkk', 'Jawahar Kala Kendra', 'jkk', 26.8765, 75.8090, 'museum', '#d96b52', 'Charles Correa 9-Square Art Hub', 105, 0),
+    lmAt('lm_mansarovar', 'Mansarovar Plaza', 'mansarovar', 26.8650, 75.7580, 'market', '#a8dadc', 'Shipra Path', -95, 35),
+    lmAt('lm_wtp', 'WTP & Gaurav Tower', 'wtpMalviya', 26.8535, 75.8048, 'mall', '#4cc9f0', 'World Trade Park Twin Towers', 110, 0),
+    lmAt('lm_patrika', 'Patrika Gate', 'patrikaGate', 26.8414, 75.8010, 'patrika', '#ff6b6b', 'Jawahar Circle 9-Arch Gate', 0, 0),
+    lmAt('lm_airport', 'Jaipur Airport', 'airport', 26.8289, 75.8056, 'airport', '#90e0ef', 'Sanganer International Terminal', 115, 25)
   ];
 
   // Authentic Jaipur Orders
   const ORDER_ITEMS = [
-    { item: 'Hot Pyaz Kachori', fromId: 'lm_rawat' },
-    { item: 'Special Kesaria Ghewar', fromId: 'lm_johari' },
+    { item: 'Hot Pyaz Kachori (Rawat)', fromId: 'lm_rawat' },
+    { item: 'Kesaria Ghewar (LMB)', fromId: 'lm_johari' },
     { item: 'Kulhad Kesar Lassi', fromId: 'lm_lassiwala' },
-    { item: 'Masala Chai & Bun Maska', fromId: 'lm_statue' },
-    { item: 'Dal Baati Churma Thali', fromId: 'lm_rajapark' },
-    { item: 'Cheese Popcorn & Samosa', fromId: 'lm_rajmandir' },
-    { item: 'Cold Coffee & Sandwich', fromId: 'lm_wtp' },
-    { item: 'Bikaneri Bhujia Pack', fromId: 'lm_badichaupar' },
-    { item: 'Paneer Tikka Roll', fromId: 'lm_vaishali' },
-    { item: 'Mirchi Vada Combo', fromId: 'lm_chotichaupar' }
+    { item: 'Statue Circle Cold Coffee', fromId: 'lm_statue' },
+    { item: 'Raja Park Dal Baati Thali', fromId: 'lm_rajapark' },
+    { item: 'Raj Mandir Cheese Samosa', fromId: 'lm_rajmandir' },
+    { item: 'WTP Iced Matcha & Fries', fromId: 'lm_wtp' },
+    { item: 'Badi Chaupar Kachori Pack', fromId: 'lm_badichaupar' },
+    { item: 'Vaishali Paneer Tikka Roll', fromId: 'lm_vaishali' },
+    { item: 'Choti Chaupar Mirchi Vada', fromId: 'lm_chotichaupar' }
   ];
 
   // Build adjacency list for A* GPS routing
   const ADJ = {};
   Object.keys(NODES).forEach((k) => { ADJ[k] = []; });
-  EDGES.forEach(([a, b, roadName, width, isPinkCity]) => {
+  EDGES.forEach(([a, b, roadName, width, isPinkCity, isDivided]) => {
     const na = NODES[a];
     const nb = NODES[b];
     const dist = Math.hypot(na.x - nb.x, na.y - nb.y);
-    ADJ[a].push({ to: b, dist, roadName, width, isPinkCity });
-    ADJ[b].push({ to: a, dist, roadName, width, isPinkCity });
+    ADJ[a].push({ to: b, dist, roadName, width, isPinkCity, isDivided });
+    ADJ[b].push({ to: a, dist, roadName, width, isPinkCity, isDivided });
   });
 
   function nearestNode(x, y) {
@@ -246,7 +286,6 @@
     return [NODES[goalId]];
   }
 
-  // Distance from point to segment (used to ensure buildings never block roads)
   function distToSegment(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -268,7 +307,6 @@
     return false;
   }
 
-  // Deterministic PRNG for consistent city blocks
   function mulberry32(seed) {
     return function () {
       let t = (seed += 0x6d2b79f5);
@@ -278,405 +316,141 @@
     };
   }
 
-  // Generate city buildings safely away from roads & landmarks
+  // Generate street-hugging Pink City bazaar colonnades & modern Jaipur city blocks
   const BUILDINGS = [];
   const TREES = [];
+  const LAKE_CENTER = project(26.9530, 75.8476); // Man Sagar Lake center
+  const CENTRAL_PARK = project(26.9045, 75.8095); // Central Park Jaipur
+  const JAWAHAR_CIRCLE = NODES.patrikaGate;
+  const RAM_NIWAS = project(26.9116, 75.8195);
+
   (function generateCityScenery() {
     const rng = mulberry32(20261225);
-    const pinkColors = ['#c9644d', '#d9755b', '#b85642', '#e08970', '#cc6b54'];
-    const modernColors = ['#5c534c', '#72665c', '#8a7a6c', '#4a5568', '#9c8977'];
 
-    for (let gx = 400; gx < WORLD_WIDTH - 250; gx += 170) {
-      for (let gy = 300; gy < WORLD_HEIGHT - 250; gy += 170) {
-        // Skip Man Sagar Lake & Ram Niwas Garden & Aravalli Ridge
-        if (gx > 3250 && gx < 3980 && gy > 520 && gy < 1050) continue; // Lake
-        if (gx > 2460 && gx < 2960 && gy > 2650 && gy < 3120) continue; // Ram Niwas Garden
-        if (gx > 2620 && gx < 3080 && gy > 4420 && gy < 4880) continue; // Jawahar Circle
-        if (gx < 1350 && gy < 1180) continue; // Nahargarh hills
-
-        const bx = gx + (rng() - 0.5) * 30;
-        const by = gy + (rng() - 0.5) * 30;
-        const bw = 72 + rng() * 44;
-        const bh = 72 + rng() * 44;
-        const cx = bx + bw / 2;
-        const cy = by + bh / 2;
-
-        if (isNearAnyRoad(cx, cy, Math.max(bw, bh) * 0.55 + 14)) {
-          // Place a roadside tree instead if space permits
-          if (!isNearAnyRoad(cx, cy, 20) && rng() > 0.45) {
-            TREES.push({ x: cx, y: cy, r: 16 + rng() * 10 });
-          }
-          continue;
+    const canPlace = (cx, cy, radius) => {
+      if (cx < 200 || cx > WORLD_WIDTH - 200 || cy < 200 || cy > WORLD_HEIGHT - 200) return false;
+      if (isNearAnyRoad(cx, cy, radius + 12)) return false;
+      // Avoid Man Sagar Lake
+      if (Math.hypot((cx - LAKE_CENTER.x) / 360, (cy - LAKE_CENTER.y) / 260) < 1.1) return false;
+      // Avoid Central Park
+      if (Math.hypot((cx - CENTRAL_PARK.x) / 250, (cy - CENTRAL_PARK.y) / 230) < 1.05) return false;
+      // Avoid Ram Niwas Garden lawn
+      if (Math.abs(cx - RAM_NIWAS.x) < 230 && Math.abs(cy - RAM_NIWAS.y) < 190) return false;
+      // Avoid Jawahar Circle
+      if (Math.hypot(cx - JAWAHAR_CIRCLE.x, cy - JAWAHAR_CIRCLE.y) < 250) return false;
+      // Avoid Airport runway south of terminal
+      if (cx > 2900 && cx < 3850 && cy > 8150) return false;
+      // Avoid overlapping Landmarks
+      for (const lm of LANDMARKS) {
+        if (Math.hypot(cx - lm.x, cy - lm.y) < 150) return false;
+      }
+      // Avoid overlapping existing buildings
+      for (let i = 0; i < BUILDINGS.length; i++) {
+        const b = BUILDINGS[i];
+        const bcx = b.x + b.w / 2;
+        const bcy = b.y + b.h / 2;
+        if (Math.abs(cx - bcx) < (b.w * 0.5 + radius + 12) && Math.abs(cy - bcy) < (b.h * 0.5 + radius + 12)) {
+          return false;
         }
-
-        // Skip near landmarks
-        let nearLm = false;
-        for (const lm of LANDMARKS) {
-          if (Math.hypot(cx - lm.x, cy - lm.y) < 155) {
-            nearLm = true;
-            break;
-          }
-        }
-        if (nearLm) continue;
-
-        const isPinkCity = cx >= 1420 && cx <= 3250 && cy >= 1240 && cy <= 2320;
-        const isModernHub = (cx > 3150 && cy > 3850) || (cx < 1000 && cy > 2400 && cy < 3200) || (cy > 2350 && cy < 2700 && cx > 1350 && cx < 2900);
-        const color = isPinkCity
-          ? pinkColors[Math.floor(rng() * pinkColors.length)]
-          : modernColors[Math.floor(rng() * modernColors.length)];
-
-        const height3d = isPinkCity
-          ? 44 + rng() * 44
-          : isModernHub
-            ? 70 + rng() * 115
-            : 48 + rng() * 68;
-
-        BUILDINGS.push({
-          x: bx,
-          y: by,
-          w: bw,
-          h: bh,
-          color,
-          isPinkCity,
-          isModernHub,
-          height3d,
-          hasChhatri: isPinkCity && rng() > 0.65,
-          roofHeight: 8 + rng() * 12
-        });
       }
-    }
-  })();
+      return true;
+    };
 
-  function renderWorld(ctx, camX, camY, viewW, viewH, time, gpsPath, activeTarget) {
-    // 1. Desert / Sandstone Base Ground
-    ctx.fillStyle = '#25201c';
-    ctx.fillRect(camX, camY, viewW, viewH);
-
-    // Subtle Pink City Zone Ground Tint
-    ctx.fillStyle = '#2f221e';
-    ctx.fillRect(1400, 1230, 1850, 1080);
-
-    // 2. Aravalli Hills (NW & NE)
-    drawHills(ctx, camX, camY, viewW, viewH);
-
-    // 3. Man Sagar Lake (Jal Mahal)
-    drawLake(ctx, time);
-
-    // 4. Ram Niwas Garden & Jawahar Circle Green
-    drawParks(ctx);
-
-    // 5. Walled City Fortification Wall
-    drawCityWall(ctx);
-
-    // 6. Road Network
-    drawRoads(ctx, camX, camY, viewW, viewH);
-
-    // 7. GPS Route Overlay on Road
-    if (gpsPath && gpsPath.length > 0 && activeTarget) {
-      drawGpsPath(ctx, gpsPath, activeTarget, time);
-    }
-
-    // 8. Buildings (viewport culled)
-    const pad = 160;
-    for (let i = 0; i < BUILDINGS.length; i++) {
-      const b = BUILDINGS[i];
-      if (b.x + b.w < camX - pad || b.x > camX + viewW + pad || b.y + b.h < camY - pad || b.y > camY + viewH + pad) {
-        continue;
-      }
-      // Building shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(b.x + 8, b.y + 8, b.w, b.h);
-
-      // Main roof
-      ctx.fillStyle = b.color;
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-
-      // Pink City parapet / sandstone border
-      ctx.strokeStyle = b.isPinkCity ? '#f6e3c5' : 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = b.isPinkCity ? 2 : 1;
-      ctx.strokeRect(b.x + 3, b.y + 3, b.w - 6, b.h - 6);
-
-      if (b.isPinkCity) {
-        ctx.fillStyle = 'rgba(246,227,197,0.12)';
-        ctx.fillRect(b.x + 10, b.y + 10, b.w - 20, b.h - 20);
-      }
-    }
-
-    // 9. Trees (viewport culled)
-    for (let i = 0; i < TREES.length; i++) {
-      const t = TREES[i];
-      if (t.x + t.r < camX - 40 || t.x - t.r > camX + viewW + 40 || t.y + t.r < camY - 40 || t.y - t.r > camY + viewH + 40) {
-        continue;
-      }
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.arc(t.x + 4, t.y + 5, t.r, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#2d6a4f';
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#40916c';
-      ctx.beginPath();
-      ctx.arc(t.x - 3, t.y - 3, t.r * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 10. Iconic Jaipur Landmarks
-    drawLandmarks(ctx, camX, camY, viewW, viewH, time);
-  }
-
-  function drawHills(ctx, camX, camY, viewW, viewH) {
-    if (camX < 1600 && camY < 1300) {
-      ctx.fillStyle = '#362e26';
-      ctx.beginPath();
-      ctx.ellipse(750, 560, 680, 440, -0.25, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#463b30';
-      ctx.beginPath();
-      ctx.ellipse(900, 640, 420, 260, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (camX + viewW > 3800 && camY < 900) {
-      ctx.fillStyle = '#362e26';
-      ctx.beginPath();
-      ctx.ellipse(4350, 280, 450, 280, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawLake(ctx, time) {
-    // Man Sagar Lake
-    ctx.save();
-    ctx.fillStyle = '#1b4965';
-    ctx.beginPath();
-    ctx.ellipse(3650, 780, 320, 220, 0.12, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#62b6cb';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // Animated water ripples
-    ctx.strokeStyle = 'rgba(144, 224, 239, 0.25)';
-    ctx.lineWidth = 2;
-    const wave = Math.sin(time * 2) * 8;
-    ctx.beginPath();
-    ctx.ellipse(3650 + wave, 780, 240, 140, 0.12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawParks(ctx) {
-    // Ram Niwas Garden (around Albert Hall)
-    ctx.fillStyle = '#1e4d38';
-    ctx.beginPath();
-    ctx.roundRect(2470, 2680, 460, 410, 26);
-    ctx.fill();
-    ctx.strokeStyle = '#40916c';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Jawahar Circle (Patrika Gate)
-    ctx.fillStyle = '#1e4d38';
-    ctx.beginPath();
-    ctx.arc(2850, 4650, 210, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#f4a261';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-  }
-
-  function drawCityWall(ctx) {
-    ctx.save();
-    ctx.strokeStyle = '#c85a44';
-    ctx.lineWidth = 14;
-    ctx.setLineDash([28, 8]);
-    ctx.strokeRect(1420, 1250, 1800, 1040);
-    ctx.restore();
-  }
-
-  function drawRoads(ctx, camX, camY, viewW, viewH) {
-    // Outer border / sidewalks
+    // 1. Place street-facing bazaar buildings & shops along every road corridor!
     for (const [a, b, , w, isPink] of EDGES) {
       const na = NODES[a];
       const nb = NODES[b];
-      ctx.strokeStyle = isPink ? '#d96b52' : '#4a433d';
-      ctx.lineWidth = w + 14;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(na.x, na.y);
-      ctx.lineTo(nb.x, nb.y);
-      ctx.stroke();
-    }
+      const dx = nb.x - na.x;
+      const dy = nb.y - na.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 120) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      const nx = -uy;
+      const ny = ux;
+      const roadAngle = Math.atan2(dy, dx);
 
-    // Asphalt surface
-    for (const [a, b, , w] of EDGES) {
-      const na = NODES[a];
-      const nb = NODES[b];
-      ctx.strokeStyle = '#33302e';
-      ctx.lineWidth = w;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(na.x, na.y);
-      ctx.lineTo(nb.x, nb.y);
-      ctx.stroke();
-    }
+      const step = isPink ? 95 : 135;
+      for (let dist = 85; dist < len - 85; dist += step) {
+        for (const side of [-1, 1]) {
+          const bw = isPink ? 68 + rng() * 18 : 74 + rng() * 34;
+          const bh = isPink ? 68 + rng() * 18 : 74 + rng() * 34;
+          const offset = w * 0.5 + Math.max(bw, bh) * 0.55 + 22;
+          const cx = na.x + ux * dist + nx * offset * side;
+          const cy = na.y + uy * dist + ny * offset * side;
 
-    // Center dashed lane dividers
-    ctx.save();
-    ctx.strokeStyle = 'rgba(245, 197, 24, 0.5)';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([18, 18]);
-    for (const [a, b] of EDGES) {
-      const na = NODES[a];
-      const nb = NODES[b];
-      ctx.beginPath();
-      ctx.moveTo(na.x, na.y);
-      ctx.lineTo(nb.x, nb.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Roundabouts at major circles
-    const circles = ['chotiChaupar', 'badiChaupar', 'statueCircle', 'rambagh', 'patrikaGate'];
-    for (const id of circles) {
-      const n = NODES[id];
-      if (n.x < camX - 150 || n.x > camX + viewW + 150 || n.y < camY - 150 || n.y > camY + viewH + 150) continue;
-      ctx.fillStyle = '#33302e';
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, 64, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#d96b52';
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, 24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#f6e3c5';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-  }
-
-  function drawGpsPath(ctx, gpsPath, activeTarget, time) {
-    ctx.save();
-    ctx.strokeStyle = activeTarget.mode === 'pickup' ? 'rgba(244, 162, 97, 0.65)' : 'rgba(42, 157, 143, 0.75)';
-    ctx.lineWidth = 10;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.setLineDash([20, 14]);
-    ctx.lineDashOffset = -time * 60;
-    ctx.beginPath();
-    ctx.moveTo(gpsPath[0].x, gpsPath[0].y);
-    for (let i = 1; i < gpsPath.length; i++) {
-      ctx.lineTo(gpsPath[i].x, gpsPath[i].y);
-    }
-    ctx.lineTo(activeTarget.x, activeTarget.y);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawLandmarks(ctx, camX, camY, viewW, viewH, time) {
-    for (const lm of LANDMARKS) {
-      if (lm.x < camX - 240 || lm.x > camX + viewW + 240 || lm.y < camY - 240 || lm.y > camY + viewH + 240) {
-        continue;
-      }
-      ctx.save();
-      ctx.translate(lm.x, lm.y);
-
-      if (lm.type === 'hawamahal') {
-        // Honeycomb terracotta facade
-        ctx.fillStyle = '#d96b52';
-        ctx.fillRect(-75, -55, 150, 95);
-        ctx.strokeStyle = '#f6e3c5';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(-75, -55, 150, 95);
-        // Jharokha windows
-        ctx.fillStyle = '#f6e3c5';
-        for (let r = -40; r <= 15; r += 22) {
-          for (let c = -58; c <= 52; c += 22) {
-            ctx.fillRect(c, r, 10, 12);
+          if (!canPlace(cx, cy, Math.max(bw, bh) * 0.52)) {
+            if (!isNearAnyRoad(cx, cy, 18) && rng() > 0.55) {
+              TREES.push({ x: cx, y: cy, r: 15 + rng() * 9 });
+            }
+            continue;
           }
+
+          const isModernHub = (cx > 2900 && cy > 6300) || (cx < 1200 && cy > 3800 && cy < 4800) || (cy > 3800 && cy < 4300 && cx > 2500 && cx < 4200);
+          const height3d = isPink
+            ? 46 + rng() * 36
+            : isModernHub
+              ? 82 + rng() * 125
+              : 48 + rng() * 64;
+
+          BUILDINGS.push({
+            x: cx - bw / 2,
+            y: cy - bh / 2,
+            w: bw,
+            h: bh,
+            angle: roadAngle,
+            isPinkCity: isPink,
+            isModernHub,
+            hasAwning: isPink || rng() > 0.55,
+            height3d,
+            hasChhatri: isPink && rng() > 0.58
+          });
         }
-      } else if (lm.type === 'palace_lake') {
-        // Jal Mahal floating sandstone palace
-        ctx.fillStyle = '#e9c46a';
-        ctx.fillRect(-52, -40, 104, 80);
-        ctx.fillStyle = '#d96b52';
-        ctx.fillRect(-38, -26, 76, 52);
-        ctx.fillStyle = '#f6e3c5';
-        ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (lm.type === 'fort') {
-        ctx.fillStyle = '#c89b65';
-        ctx.fillRect(-90, -55, 180, 110);
-        ctx.strokeStyle = '#f6e3c5';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(-90, -55, 180, 110);
-        // Bastions
-        [[-90, -55], [90, -55], [-90, 55], [90, 55]].forEach(([bx, by]) => {
-          ctx.fillStyle = '#b0824d';
-          ctx.beginPath();
-          ctx.arc(bx, by, 18, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      } else if (lm.type === 'museum') {
-        // Albert Hall Indo-Saracenic domes
-        ctx.fillStyle = '#e9c46a';
-        ctx.fillRect(-85, -45, 170, 90);
-        ctx.fillStyle = '#d96b52';
-        [-50, 0, 50].forEach((dx) => {
-          ctx.beginPath();
-          ctx.arc(dx, 0, 22, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      } else if (lm.type === 'patrika') {
-        // Colorful 9-gate arches
-        const cols = ['#e63946', '#f4a261', '#f5c518', '#2a9d8f', '#4cc9f0'];
-        cols.forEach((c, idx) => {
-          ctx.fillStyle = c;
-          ctx.fillRect(-75 + idx * 30, -25, 26, 50);
-        });
-      } else if (lm.type === 'temple') {
-        // Birla Mandir white marble
-        ctx.fillStyle = '#f8f9fa';
-        ctx.beginPath();
-        ctx.roundRect(-65, -45, 130, 90, 12);
-        ctx.fill();
-        ctx.fillStyle = '#f4a261';
-        ctx.beginPath();
-        ctx.arc(0, 0, 22, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Generic stylish Jaipur building
-        ctx.fillStyle = lm.color;
-        ctx.beginPath();
-        ctx.roundRect(-50, -36, 100, 72, 10);
-        ctx.fill();
-        ctx.strokeStyle = '#161210';
-        ctx.lineWidth = 3;
-        ctx.stroke();
       }
-
-      // Landmark Name Label Pill
-      ctx.font = '700 13px Outfit, sans-serif';
-      const tw = ctx.measureText(lm.name).width;
-      ctx.fillStyle = 'rgba(22, 18, 16, 0.85)';
-      ctx.beginPath();
-      ctx.roundRect(-tw / 2 - 10, -76, tw + 20, 24, 8);
-      ctx.fill();
-      ctx.fillStyle = '#f6e3c5';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(lm.name, 0, -64);
-
-      ctx.restore();
     }
-  }
+
+    // 2. Fill interior city blocks with secondary havelis, apartments & neem trees
+    for (let gx = 450; gx < WORLD_WIDTH - 400; gx += 190) {
+      for (let gy = 550; gy < WORLD_HEIGHT - 400; gy += 190) {
+        if (gx < 3600 && gy < 2800) continue; // Northwest Aravalli hills
+        if (gx > 4700 && gy < 1700) continue; // Northeast Amer valley hills
+        const cx = gx + (rng() - 0.5) * 45;
+        const cy = gy + (rng() - 0.5) * 45;
+        const bw = 72 + rng() * 44;
+        const bh = 72 + rng() * 44;
+        if (!canPlace(cx, cy, Math.max(bw, bh) * 0.55)) continue;
+
+        if (rng() > 0.72) {
+          TREES.push({ x: cx, y: cy, r: 18 + rng() * 10 });
+          continue;
+        }
+
+        const isPink = cx >= 3200 && cx <= 4850 && cy >= 3300 && cy <= 4050;
+        const isModernHub = (cx > 2800 && cy > 6200) || (cy > 3800 && cy < 4400 && cx > 2500);
+        BUILDINGS.push({
+          x: cx - bw / 2,
+          y: cy - bh / 2,
+          w: bw,
+          h: bh,
+          angle: 0,
+          isPinkCity: isPink,
+          isModernHub,
+          hasAwning: false,
+          height3d: isPink ? 44 + rng() * 34 : isModernHub ? 75 + rng() * 110 : 44 + rng() * 58,
+          hasChhatri: isPink && rng() > 0.65
+        });
+      }
+    }
+
+    // 3. Park Trees inside Central Park & Ram Niwas Garden
+    for (let i = 0; i < 42; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 35 + rng() * 165;
+      const tx = CENTRAL_PARK.x + Math.cos(a) * r;
+      const ty = CENTRAL_PARK.y + Math.sin(a) * r;
+      if (!isNearAnyRoad(tx, ty, 16)) TREES.push({ x: tx, y: ty, r: 18 + rng() * 10 });
+    }
+  })();
 
   global.JaipurMap = {
     WORLD_WIDTH,
@@ -687,10 +461,14 @@
     ORDER_ITEMS,
     BUILDINGS,
     TREES,
+    LAKE_CENTER,
+    CENTRAL_PARK,
+    JAWAHAR_CIRCLE,
+    RAM_NIWAS,
+    project,
     isNearAnyRoad,
     distToSegment,
     findRoadPath,
-    nearestNode,
-    renderWorld
+    nearestNode
   };
 })(window);
