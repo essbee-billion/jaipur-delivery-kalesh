@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Delivery Kalesh: Jaipur Edition — Pink City Rider Chaos</title>
+  <meta name="description" content="Play Delivery Kalesh: Jaipur Edition — race through an accurate map of Jaipur's Pink City, MI Road, JLN Marg, and Amer Road while dodging autos, cows, and rival riders!" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23d96b52'/><text x='32' y='44' font-size='36' text-anchor='middle'>🛵</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Main Game Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Left: Rider & Stats -->
+    <div class="hud-panel hud-top-left">
+      <div class="rider-badge" id="hud-rider-badge">
+        <span class="rider-app-tag" id="hud-app-name">BLINKSIT</span>
+        <span class="rider-zone" id="hud-current-zone">Badi Chaupar</span>
+      </div>
+      <div class="stat-row">
+        <div class="stat-box">
+          <span class="stat-label">EARNINGS</span>
+          <span class="stat-value money" id="hud-money">₹0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">DELIVERIES</span>
+          <span class="stat-value" id="hud-deliveries">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">COMBO</span>
+          <span class="stat-value combo" id="hud-combo">x1</span>
+        </div>
+      </div>
+      <div class="bars-container">
+        <div class="bar-group">
+          <div class="bar-header">
+            <span>BIKE HP</span>
+            <span id="hud-hp-text">100%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill hp-fill" id="hud-hp-bar"></div></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-header">
+            <span>CHAI NITRO</span>
+            <span id="hud-nitro-text">100%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill nitro-fill" id="hud-nitro-bar"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Center: Active Order Phone Card -->
+    <div class="hud-panel hud-order-card" id="hud-order-card">
+      <div class="order-header">
+        <span class="order-status-pill" id="order-status-pill">PICKUP</span>
+        <span class="order-timer" id="order-timer">45s</span>
+      </div>
+      <div class="order-title" id="order-title">Pyaz Kachori — Rawat Mishtan</div>
+      <div class="order-route" id="order-route">
+        <span id="order-from">Sindhi Camp</span>
+        <span class="route-arrow">→</span>
+        <span id="order-to">Hawa Mahal</span>
+      </div>
+      <div class="order-reward-row">
+        <span id="order-reward">Est. ₹140 + Tip</span>
+        <span id="order-distance">420m</span>
+      </div>
+    </div>
+
+    <!-- Top Right: Minimap & Controls -->
+    <div class="hud-top-right">
+      <div class="minimap-wrapper" id="minimap-wrapper" title="Click or press M for Full Jaipur Map">
+        <canvas id="minimap-canvas" width="210" height="210"></canvas>
+        <div class="minimap-footer">
+          <span>JAIPUR GPS</span>
+          <span class="map-hint">[M] FULL MAP</span>
+        </div>
+      </div>
+      <div class="hud-quick-buttons">
+        <button id="btn-toggle-touch" class="icon-btn" title="Toggle Touch Controls">📱</button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+        <button id="btn-fullmap" class="icon-btn" title="Full Jaipur Map (M)">🗺️</button>
+        <button id="btn-pause" class="icon-btn" title="Pause (Esc / P)">⏸️</button>
+      </div>
+    </div>
+
+    <!-- Bottom Center: Kalesh Arsenal (Weapons & Powerups) -->
+    <div class="hud-panel hud-arsenal">
+      <button class="arsenal-slot" id="slot-chappal" title="Throw Flying Chappal (E or Left Click)">
+        <span class="slot-key">E</span>
+        <span class="slot-icon">🩴</span>
+        <span class="slot-name">Chappal</span>
+        <span class="slot-count" id="count-chappal">3</span>
+      </button>
+      <button class="arsenal-slot" id="slot-bomb" title="Drop Sutli Bomb (Q or Right Click)">
+        <span class="slot-key">Q</span>
+        <span class="slot-icon">🧨</span>
+        <span class="slot-name">Sutli Bomb</span>
+        <span class="slot-count" id="count-bomb">2</span>
+      </button>
+      <button class="arsenal-slot" id="slot-horn" title="Desi Horn Blast (Space / H)">
+        <span class="slot-key">SPACE</span>
+        <span class="slot-icon">📢</span>
+        <span class="slot-name">Horn Blast</span>
+        <span class="slot-cooldown" id="cd-horn">READY</span>
+      </button>
+      <button class="arsenal-slot" id="slot-nitro" title="Masala Chai Nitro (Shift)">
+        <span class="slot-key">SHIFT</span>
+        <span class="slot-icon">☕</span>
+        <span class="slot-name">Chai Nitro</span>
+        <span class="slot-cooldown" id="cd-nitro">READY</span>
+      </button>
+    </div>
+
+    <!-- Toast / Kalesh Feed -->
+    <div id="kalesh-feed" class="kalesh-feed"></div>
+
+    <!-- Mobile / Tablet Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div class="touch-dpad">
+        <button id="touch-left" class="touch-btn" aria-label="Steer Left">◀</button>
+        <button id="touch-right" class="touch-btn" aria-label="Steer Right">▶</button>
+      </div>
+      <div class="touch-pedals">
+        <button id="touch-nitro" class="touch-btn nitro" aria-label="Chai Nitro">☕ NITRO</button>
+        <button id="touch-brake" class="touch-btn brake" aria-label="Brake or Reverse">BRAKE</button>
+        <button id="touch-gas" class="touch-btn gas" aria-label="Accelerate">RACE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Rider Selection Screen -->
+  <div id="start-screen" class="modal-overlay">
+    <div class="start-card">
+      <div class="start-banner">
+        <div class="jaipur-skyline-strip"></div>
+        <div class="start-badge-row">
+          <span class="city-tag">JAIPUR • PINK CITY EDITION</span>
+          <span class="best-tag" id="start-best-score">BEST: ₹0</span>
+        </div>
+        <h1>DELIVERY <span class="accent-terracotta">KALESH</span></h1>
+        <p class="subtitle">10-minute delivery promise. 100% Jaipur road chaos. Dodge autos, shoo stray cows, and chuck flying chappals from Amer Fort to Patrika Gate.</p>
+      </div>
+
+      <div class="rider-select-section">
+        <h2>CHOOSE YOUR RIDER</h2>
+        <div class="rider-grid" id="rider-grid">
+          <button class="rider-card selected" data-rider="blinksit">
+            <div class="rider-color-bar" style="background:#f5c518;"></div>
+            <div class="rider-name">BLINKSIT</div>
+            <div class="rider-tagline">10-Min Kalesh</div>
+            <div class="rider-stats">Speed ★★★★☆ • Accel ★★★★★</div>
+          </button>
+          <button class="rider-card" data-rider="zopto">
+            <div class="rider-color-bar" style="background:#9d4edd;"></div>
+            <div class="rider-name">ZOPTO</div>
+            <div class="rider-tagline">Alleyweaver</div>
+            <div class="rider-stats">Handling ★★★★★ • Cooldown ★★★★★</div>
+          </button>
+          <button class="rider-card" data-rider="swaggy">
+            <div class="rider-color-bar" style="background:#f77f00;"></div>
+            <div class="rider-name">SWAGGY</div>
+            <div class="rider-tagline">Kachori Tank</div>
+            <div class="rider-stats">HP ★★★★★ • Tip Bonus +25%</div>
+          </button>
+          <button class="rider-card" data-rider="zamato">
+            <div class="rider-color-bar" style="background:#e63946;"></div>
+            <div class="rider-name">ZAMATO</div>
+            <div class="rider-tagline">MI Road Demon</div>
+            <div class="rider-stats">Top Speed ★★★★★ • Nitro ★★★★☆</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="device-mode-section">
+        <div class="device-detected-label" id="device-detected-label">Detected: Desktop (Keyboard + Mouse)</div>
+        <div class="device-mode-pills" id="device-mode-pills">
+          <button class="mode-pill selected" data-mode="auto">Auto-Detect</button>
+          <button class="mode-pill" data-mode="desktop">Desktop</button>
+          <button class="mode-pill" data-mode="touch">Mobile / Tablet Touch</button>
+        </div>
+      </div>
+
+      <div class="controls-strip" id="controls-strip">
+        <span><b>WASD / Arrows</b> Drive</span>
+        <span><b>Shift</b> Chai Nitro</span>
+        <span><b>Space / H</b> Horn</span>
+        <span><b>E / Click</b> Chappal</span>
+        <span><b>Q / R-Click</b> Sutli Bomb</span>
+        <span><b>M</b> Jaipur Map</span>
+      </div>
+
+      <button id="btn-start-game" class="primary-cta">START SHIFT IN JAIPUR</button>
+    </div>
+  </div>
+
+  <!-- Full Jaipur Map Modal -->
+  <div id="fullmap-modal" class="modal-overlay hidden">
+    <div class="fullmap-card">
+      <div class="fullmap-header">
+        <div>
+          <h2>JAIPUR CITY GPS MAP</h2>
+          <p>Accurate landmarks, Pink City grid, JLN Marg, Tonk Road &amp; MI Road</p>
+        </div>
+        <button id="btn-close-fullmap" class="close-btn">✕ CLOSE [M]</button>
+      </div>
+      <canvas id="fullmap-canvas" width="900" height="620"></canvas>
+      <div class="fullmap-legend">
+        <span><i class="dot player"></i> You</span>
+        <span><i class="dot pickup"></i> Pickup Spot</span>
+        <span><i class="dot dropoff"></i> Customer Drop-off</span>
+        <span><i class="dot landmark"></i> Jaipur Landmark</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pause-modal" class="modal-overlay hidden">
+    <div class="dialog-card">
+      <h2>SHIFT PAUSED</h2>
+      <p>Grabbing a quick Kulhad Chai at Tapri?</p>
+      <div class="dialog-actions">
+        <button id="btn-resume" class="primary-cta">RESUME RIDE</button>
+        <button id="btn-restart-pause" class="secondary-cta">RESTART SHIFT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Shift Complete Modal -->
+  <div id="gameover-modal" class="modal-overlay hidden">
+    <div class="dialog-card gameover-card">
+      <div class="gameover-tag" id="gameover-reason">BIKE TOTALLED!</div>
+      <h2>SHIFT SUMMARY</h2>
+      <div class="summary-grid">
+        <div class="summary-stat">
+          <span>TOTAL EARNINGS</span>
+          <strong id="go-money">₹0</strong>
+        </div>
+        <div class="summary-stat">
+          <span>DELIVERIES</span>
+          <strong id="go-deliveries">0</strong>
+        </div>
+        <div class="summary-stat">
+          <span>BEST COMBO</span>
+          <strong id="go-combo">x1</strong>
+        </div>
+        <div class="summary-stat">
+          <span>KALESH CAUSED</span>
+          <strong id="go-kalesh">0</strong>
+        </div>
+      </div>
+      <p class="gameover-verdict" id="go-verdict">Customer left 1 star: "Bhaiya Hawa Mahal ke saamne cow se takra gaye."</p>
+      <div class="dialog-actions">
+        <button id="btn-play-again" class="primary-cta">RIDE AGAIN</button>
+        <button id="btn-change-rider" class="secondary-cta">CHANGE RIDER</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/jaipurMap.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
