@@ -1,0 +1,152 @@
+/* Layout selector is reachable before a race and while paused. */
+.layout-picker {
+  display:flex; align-items:stretch; padding:4px; border-radius:14px;
+  background:#211924; box-shadow:0 3px #110e16,0 0 0 2px #fff0cb;
+  gap:3px; width:100%; max-width:420px; margin:0 auto;
+}
+#start-screen .layout-picker {width:26.2em;max-width:none;margin-top:.22em}
+#start-screen .layout-picker button, #pause-modal .layout-picker button {
+  display:flex;align-items:center;justify-content:center;gap:.4em;flex:1;
+  border:0; border-radius:10px; color:#fff1cf;background:transparent;
+  font: bold clamp(11px,1.02vw,16px) Arial,sans-serif; cursor:pointer;
+  min-height:37px;padding:0 4px;touch-action:manipulation;
+}
+#start-screen .layout-picker button[aria-pressed=true],#pause-modal .layout-picker button[aria-pressed=true] {
+  color:#211924; background:#ffd028; box-shadow:inset 0 -3px #ed981f;
+}
+#start-screen .layout-picker button:hover{transform:none;background-color:#fff1cf;color:#231b25}
+#start-screen .layout-picker svg,.layout-picker svg,#btn-toggle-touch svg {
+  width:1.35em;height:1.35em;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2;
+}
+#start-screen main {top:53%}
+#pause-modal .layout-picker{margin:18px auto 12px}
+#pause-modal #control-tip{font:14px/1.4 Arial;max-width:340px;margin:12px auto 18px}
+#guide #controls-strip{display:block;line-height:1.55}
+#btn-toggle-touch{color:#fff3d4}
+#btn-toggle-touch svg{width:19px;height:19px}
+@media (min-aspect-ratio:1/1) and (max-height:700px){
+  #start-screen{font-size:min(1vw,1.48vh)}
+  #start-screen .layout-picker button{min-height:30px;font-size:clamp(9px,1.8vh,12px)}
+}
+@media (max-aspect-ratio:1/1){
+  #start-screen .layout-picker{width:41.6em;margin-top:1em}
+  #start-screen main{top:auto;bottom:max(4%,env(safe-area-inset-bottom));gap:2em}
+  #start-screen .layout-picker button{min-height:38px}
+}
+@media (max-width:1180px) and (min-aspect-ratio:1/1), (max-width:370px), (max-height:510px){
+  #start-screen .layout-picker svg {display:none}
+}
+@media (max-height:510px) and (orientation:landscape){
+  #start-screen .layout-picker{width:max(26.2em,200px)}
+  #start-screen .layout-picker button{min-height:26px}
+  #pause-modal .dialog-card{width:min(520px,92vw);padding:12px 18px}
+  #pause-modal .dialog-actions{display:grid;grid-template-columns:1fr 1fr}
+  #pause-modal #btn-resume{grid-column:span 2;padding:10px}
+  #pause-modal #control-tip{margin:8px auto}
+  #pause-modal .layout-picker{margin:10px auto}
+}
+
+/* A single unit scales the entire thumb area, including the boost slide target. */
+#touch-controls {
+  position:fixed;display:flex;justify-content:space-between;z-index:20;
+  --key:clamp(54px,min(17vw,18vh),84px);
+  --gutter:max(3vw,12px);
+  --gold:#ffcf23;
+  --cream:#fff5da;
+  --ink:#211925;
+  left:max(var(--gutter),env(safe-area-inset-left));right:max(var(--gutter),env(safe-area-inset-right));
+  bottom:max(4vh,env(safe-area-inset-bottom),15px);height:calc(2.28 * var(--key));
+  touch-action:none;pointer-events:none;align-items:flex-end;
+}
+#touch-controls [data-zone],#stick {display:flex;align-items:flex-end;gap:calc(.14 * var(--key));pointer-events:auto;touch-action:none}
+#touch-controls button,#stick,.hud-arsenal button {touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+#touch-controls button{
+  --shine:#fff5;
+  cursor:pointer;position:relative;width:var(--key);height:calc(1.1 * var(--key));
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  color:var(--cream);background:linear-gradient(#423448ed,#1a1522ed);
+  border:2px solid #ffecc8ca;border-radius:29%;
+  box-shadow:0 4px 0 var(--ink),0 0 0 2px var(--ink),inset 0 2px 1px var(--shine),0 5px 14px #160e214d;
+  font:clamp(11px,calc(.2 * var(--key)),17px)/1.1 Anton,sans-serif;
+  letter-spacing:.07em;text-transform:uppercase;
+}
+#touch-controls button svg{height:49%;width:60%;stroke:currentColor;stroke-width:5;fill:none;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#touch-controls .steering button{height:var(--key);border-radius:36%}
+#touch-controls .steering button svg{height:60%}
+#touch-controls .pedals{position:relative}
+#touch-controls #touch-gas{height:calc(1.34 * var(--key));background:linear-gradient(#ffe460,#ffb000);color:var(--ink);border-color:#ffed97;--shine:#fffc}
+#touch-controls #touch-brake{background:linear-gradient(#e9503a,#a2232f);border-color:#ffba98;height:var(--key)}
+#touch-controls #touch-brake svg{height:39%}
+#touch-controls #touch-nitro{
+  position:absolute;right:0;bottom:calc(1.45 * var(--key));height:calc(.82 * var(--key));width:var(--key);border-radius:40%;
+  border-color:#72f5dd;background:linear-gradient(#144b51ed,#171628ed);color:#77ffdf;font-size:calc(.17 * var(--key));
+}
+#touch-controls button.held,#touch-controls #touch-nitro.held,#touch-controls #touch-gas.held,#touch-controls #touch-brake.held {
+  transform:translateY(3px) scale(.96);background:#ffefaa;color:#191420;
+  border-color:#fff;box-shadow:0 0 0 3px var(--ink),0 0 18px #ffcf2388,inset 0 3px 6px #a5622544;
+}
+#touch-controls[data-layout=stick] .steering,#touch-controls:not([data-layout=stick]) #stick{display:none}
+#stick {
+  cursor:grab;position:relative;width:calc(2.17 * var(--key));aspect-ratio:1;border-radius:50%;
+  border:2px solid #fff2d1cf;background:radial-gradient(#160e1f66 38%,#191322ca 72%);
+  box-shadow:inset 0 0 0 4px #2018268c,0 0 0 2px #171021c9,0 4px 10px #1c0f2352;
+}
+#stick svg{width:100%;stroke:#ffefcb;fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#stick-cap{
+  position:absolute;inset:30%;border-radius:50%;border:2px solid #ffefa3;
+  background:radial-gradient(circle at 46% 28%,#ffea79,#ffbc0a 78%);
+  box-shadow:0 0 0 3px var(--ink),0 5px 0 var(--ink),0 7px 12px #120d1b80;
+  transition:transform .12s ease-out;pointer-events:none;
+}
+#stick-cap:after{content:'';position:absolute;inset:23%;border:2px solid #a5642359;border-radius:50%;box-shadow:0 1px 1px #fffb}
+#stick.held {cursor:grabbing;border-color:var(--gold)}
+#stick.held #stick-cap{transition:none}
+#hud:has(#touch-controls:not(.hidden)) .hud-arsenal{
+  padding:0;background:none;box-shadow:none;border:0;gap:10px;bottom:max(4vh,env(safe-area-inset-bottom),15px);
+}
+#hud:has(#touch-controls:not(.hidden)) #slot-nitro{display:none}
+#hud:has(#touch-controls:not(.hidden)) .arsenal-slot{
+  width:clamp(65px,7vw,76px);min-width:0;min-height:54px;padding:4px;
+  border:1.5px solid #ffedcda6;background:#1f1927e8;box-shadow:0 3px 0 #16101c;border-radius:17px;
+  color:#fff3d9;justify-content:center;
+}
+#hud:has(#touch-controls:not(.hidden)) .slot-icon{font-size:21px}
+#hud:has(#touch-controls:not(.hidden)) .slot-name{font-size:10px;line-height:1.1}
+#hud:has(#touch-controls:not(.hidden)) .slot-count{top:-5px;right:-4px;padding:3px 5px;border-radius:9px;background:#ffd32d;color:#201722;font:bold 12px/1 Arial}
+#hud:has(#touch-controls:not(.hidden)) .slot-cooldown{font-size:8px}
+.arsenal-slot.held,.arsenal-slot:active{box-shadow:inset 0 0 0 2px #ffcf23!important}
+@media(max-width:680px) and (orientation:portrait){
+  #touch-controls{bottom:calc(76px + max(8px,env(safe-area-inset-bottom)))}
+  #hud:has(#touch-controls:not(.hidden)) .hud-arsenal{
+    bottom:max(12px,env(safe-area-inset-bottom));gap:16px;
+  }
+}
+@media(orientation:landscape) and (max-height:520px){
+  #hud:has(#touch-controls:not(.hidden)) .hud-arsenal{transform:translateX(-50%);gap:7px}
+  #touch-controls{--key:clamp(49px,min(10vw,16vh),76px)}
+  .hud-top-left,.hud-top-right{margin-inline:max(env(safe-area-inset-left),env(safe-area-inset-right))}
+}
+@media(max-width:560px) and (orientation:landscape){
+  #touch-controls{--key:46px;--gutter:8px}
+  #hud:has(#touch-controls:not(.hidden)) .arsenal-slot{width:44px;min-height:46px}
+  #hud:has(#touch-controls:not(.hidden)) .slot-name{display:none}
+}
+
+
+/* Let short landscape screens retain useful tap targets above the home indicator. */
+@media(orientation:landscape) and (max-height:520px) {
+  #hud:has(#touch-controls:not(.hidden)) .hud-quick-buttons .icon-btn{width:36px;height:36px}
+  #touch-controls{bottom:max(13px,env(safe-area-inset-bottom))}
+}
+@media(orientation:landscape) and (max-width:680px) {
+  #touch-controls{--key:min(9vw,56px);--gutter:9px}
+  #hud:has(#touch-controls:not(.hidden)) .arsenal-slot{width:48px}
+  #hud:has(#touch-controls:not(.hidden)) .slot-name{display:none}
+}
+@media(max-width:370px) and (orientation:portrait) {
+  #start-screen .layout-picker {width: max(250px,41.6em)}
+  #touch-controls{--key:16vw}
+  #hud:has(#touch-controls:not(.hidden)) .arsenal-slot{min-height:48px}
+}
+#touch-controls #touch-nitro.charging{color:#cac3d3;border-color:#aba4bb;background:#2b2735}
+#start-screen .layout-picker button:focus-visible,#pause-modal .layout-picker button:focus-visible{outline:3px solid #62ffe9;outline-offset:2px}

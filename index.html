@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Delivery Kalesh: Jaipur Edition — Pink City Rider Chaos</title>
   <meta name="description" content="Play Delivery Kalesh: Jaipur Edition — race through a stylized map of Jaipur's Pink City, MI Road, JLN Marg, and Amer Road while dodging autos, cows, and rival riders!" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23d96b52'/><text x='32' y='44' font-size='36' text-anchor='middle'>🛵</text></svg>" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="controls.css" />
 </head>
 <body>
   <!-- Main Game Canvas -->
@@ -86,7 +87,7 @@
       </div>
       <div class="hud-quick-buttons">
         <button id="btn-cam-mode" class="icon-btn" title="Switch 3D Camera Angle (C)">🎥</button>
-        <button id="btn-toggle-touch" class="icon-btn" title="Toggle Touch Controls">📱</button>
+        <button id="btn-toggle-touch" class="icon-btn" title="Change controls" aria-label="Change controls"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4"/></svg></button>
         <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="btn-fullmap" class="icon-btn" title="Full Jaipur Map (M)">🗺️</button>
         <button id="btn-pause" class="icon-btn" title="Pause (Esc / P)">⏸️</button>
@@ -126,14 +127,18 @@
 
     <!-- Mobile / Tablet Touch Controls -->
     <div id="touch-controls" class="touch-controls hidden">
-      <div class="touch-dpad">
-        <button id="touch-left" class="touch-btn" aria-label="Steer Left">◀</button>
-        <button id="touch-right" class="touch-btn" aria-label="Steer Right">▶</button>
+      <div class="steering" data-zone="steer">
+        <button data-drive="left" id="touch-left" aria-label="Steer left"><svg viewBox="0 0 32 32"><path d="M20 5 9 16l11 11"/></svg></button>
+        <button data-drive="right" id="touch-right" aria-label="Steer right"><svg viewBox="0 0 32 32"><path d="m12 5 11 11-11 11"/></svg></button>
       </div>
-      <div class="touch-pedals">
-        <button id="touch-nitro" class="touch-btn nitro" aria-label="Chai Nitro">☕ NITRO</button>
-        <button id="touch-brake" class="touch-btn brake" aria-label="Brake or Reverse">BRAKE</button>
-        <button id="touch-gas" class="touch-btn gas" aria-label="Accelerate">RACE</button>
+      <div id="stick" role="group" aria-label="Drag left or right to steer, up to accelerate, down to brake and reverse">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" stroke-dasharray="1 5.675"/><path d="m44 13 6-6 6 6M44 87l6 6 6-6M13 44l-6 6 6 6m74-12 6 6-6 6"/></svg>
+        <span id="stick-cap"></span>
+      </div>
+      <div class="pedals" data-zone="speed">
+        <button data-drive="down" id="touch-brake" aria-label="Brake or reverse"><svg viewBox="0 0 32 32"><path d="M7 8v16M16 8v16M25 8v16"/></svg>Brake</button>
+        <button data-drive="up" id="touch-gas" aria-label="Accelerate"><svg viewBox="0 0 32 32"><path d="m6 24 10-9 10 9M6 14l10-9 10 9"/></svg>Gas</button>
+        <button data-drive="nitro" id="touch-nitro" aria-label="Accelerate with chai boost"><svg viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M17 1 3 19h11l-3 12 18-20H18l5-10Z"/></svg>Boost</button>
       </div>
     </div>
   </div>
@@ -154,16 +159,16 @@
         <button id="next" aria-label="Next rider">❯</button>
       </div>
       <button id="btn-start-game"><svg viewBox="0 0 24 24"><path d="M5 2v20l16-10z" fill="currentColor"/></svg> START SHIFT</button>
+      <div class="layout-picker" role="group" aria-label="Driving controls">
+        <button data-mode="desktop"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path stroke-dasharray="1 3" d="M4 9h17M4 12h17"/><path d="M8 16h8"/></svg>Keyboard</button>
+        <button data-mode="buttons"><svg viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6"/></svg>Buttons</button>
+        <button data-mode="stick"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="14" cy="10" r="5" fill="currentColor"/></svg>Joystick</button>
+      </div>
     </main>
     <dialog id="guide">
       <button aria-label="Close" id="close-help">×</button>
       <h2>HOW TO PLAY</h2>
       <p>Follow the gold arrows to collect the order. Ride to the green marker before time runs out. If a rival gets there first, hit them with a chappal to steal it back.</p>
-      <div class="device-mode-pills">
-        <button class="mode-pill selected" data-mode="auto">Auto</button>
-        <button class="mode-pill" data-mode="desktop">Keyboard</button>
-        <button class="mode-pill" data-mode="touch">Touch</button>
-      </div>
       <div class="controls-strip" id="controls-strip"></div>
       <p>Street and building data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · ODbL</p>
     </dialog>
@@ -192,7 +197,12 @@
   <div id="pause-modal" class="modal-overlay hidden">
     <div class="dialog-card">
       <h2>SHIFT PAUSED</h2>
-      <p>Grabbing a quick Kulhad Chai at Tapri?</p>
+      <div class="layout-picker" role="group" aria-label="Driving controls">
+        <button data-mode="desktop"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path stroke-dasharray="1 3" d="M4 9h17M4 12h17"/><path d="M8 16h8"/></svg>Keyboard</button>
+        <button data-mode="buttons"><svg viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6"/></svg>Buttons</button>
+        <button data-mode="stick"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="14" cy="10" r="5" fill="currentColor"/></svg>Joystick</button>
+      </div>
+      <p id="control-tip"></p>
       <div class="dialog-actions">
         <button id="btn-resume" class="primary-cta">RESUME RIDE</button>
         <button id="btn-restart-pause" class="secondary-cta">RESTART SHIFT</button><button id="quit" class="secondary-cta">MAIN MENU</button>
@@ -238,6 +248,7 @@
   <script src="js/world3d.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/entities.js"></script>
+  <script src="js/controls.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

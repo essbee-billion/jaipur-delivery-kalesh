@@ -37,3 +37,20 @@ for(const id of Object.keys(GameEntities.RIDERS)){
   assert.ok(player.speed<speed);
 }
 console.log('All junctions connected, stops clear of lake and generated boxes, geometry records valid, opening run and braking passed for all riders.');
+
+const analog = new GameEntities.Player('blinksit',n.winds.x,n.winds.y);
+const step = controls => analog.update(1/90,controls,map);
+for(let i=0;i<90;i++) step({up:.5});
+assert.ok(Math.abs(analog.speed-analog.cfg.maxSpeed*.32)<.01);
+while(analog.speed>0) step({down:1});
+assert.equal(analog.speed,0);
+for(let i=0;i<9;i++) step({down:1});
+assert.equal(analog.speed,0);
+for(let i=0;i<12;i++) step({down:1});
+assert.ok(analog.speed<0);
+analog.nitro=.1;
+assert.ok(step({up:1,nitro:true}));
+for(let i=0;i<140;i++)assert.ok(!step({up:1,nitro:true}));
+for(let i=0;i<25;i++)step({up:1});
+assert.ok(step({up:1,nitro:true}));
+console.log('Analog throttle, brake-to-reverse delay and boost recharge passed.');

@@ -80,30 +80,45 @@
       if (this.graceTimer > 0) this.graceTimer = Math.max(0, this.graceTimer - dt);
       if (this.hornCd > 0) this.hornCd = Math.max(0, this.hornCd - dt);
 
-      const nitroActive = input.nitro && this.nitro > (this.boostLocked ? 20 : 0) && (input.up || Math.abs(this.speed) > 40);
+      if (this.nitro >= 21) this.boostLocked = false;
+      const nitroActive = !!(input.nitro && !this.boostLocked && this.nitro > 0 && (input.up || this.speed > 40));
       if (nitroActive) {
         this.nitro = Math.max(0, this.nitro - 26 * dt);
       } else {
         this.nitro = Math.min(100, this.nitro + 12 * dt);
       }
 
-      this.boostLocked = this.nitro <= 0 || (this.boostLocked && this.nitro < 21);
+      if (this.nitro <= 0) this.boostLocked = true;
       const boostMult = (nitroActive ? 1.4 : 1.0) * (this.flyTimer > 0 ? 1.25 : 1.0) * (this.shieldTimer > 0 ? 1.18 : 1.0);
       const topSpeed = this.cfg.maxSpeed * 0.64 * boostMult;
       if (this.speed>topSpeed) this.speed=Math.max(topSpeed,this.speed-540*dt);
       const accel = this.cfg.accel * 0.52 * boostMult;
 
+      if (!input.down) this.brakeTime = 0;
       if (input.up && !input.down) {
-        if(this.speed<topSpeed)this.speed=Math.min(topSpeed,this.speed+accel*dt);
+        const target = topSpeed * input.up;
+        if (this.speed < target) this.speed=Math.min(target,this.speed + accel*dt*Math.sqrt(input.up));
+        else this.speed=Math.max(target,this.speed-accel*.9*dt);
       } else if (input.down) {
-        this.speed -= accel * (this.speed > 0 ? 2.25 : .72) * dt;
+        // Brief stop before reverse lets a quick brake tap settle at zero.
+        if (this.speed > 0) {
+          this.speed=Math.max(0,this.speed-accel*2.25*dt*Math.sqrt(input.down));
+          this.brakeTime=0;
+        } else {
+          this.brakeTime=(this.brakeTime || 0)+dt;
+          if (this.brakeTime>.16 || this.speed<0) {
+            const reverse=-topSpeed*.42*input.down;
+            if (this.speed>reverse) this.speed=Math.max(reverse,this.speed-accel*.72*dt*Math.sqrt(input.down));
+            else this.speed=Math.min(reverse,this.speed+accel*dt);
+          }
+        }
       } else {
         this.speed *= Math.pow(0.18, dt);
       }
 
       this.speed = Math.max(-topSpeed * 0.42, this.speed);
 
-      const turn = Number(!!input.right)-Number(!!input.left);
+      const turn = input.steering ?? (Number(!!input.right)-Number(!!input.left));
       this.steer = (this.steer || 0) + (turn-(this.steer || 0))*(1-Math.exp(-(turn?11:20)*dt));
       const ratio = Math.abs(this.speed)/this.cfg.maxSpeed;
       const factor = Math.min(1,.55+ratio*2.7)/(1+1.65*ratio*ratio);

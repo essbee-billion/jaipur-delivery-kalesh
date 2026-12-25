@@ -14,8 +14,16 @@ Subhash Chowk for the first payout.
 | Throw a chappal, drop a bomb | E or click, Q or right click |
 | Map, camera, pause | M, C, P or Escape |
 
-On touch devices use the pedals and arrows. The question mark opens control
-settings. Gold is the pickup or a rival carrying the parcel. Mint is the
+Select **Keyboard**, **Buttons** or **Joystick** before starting, or use the
+sliders icon during a race to pause and switch. The selection is saved locally.
+On touch devices the default is Buttons. Slide between the arrows to steer or
+between Gas, Brake and Boost to change speed without lifting. On Joystick, drag
+up to drive, down to brake, and sideways to steer. Shorter movements give finer
+control. Pedals override the vertical axis while held. Brake briefly stops the
+bike before engaging reverse. Boost also accelerates. Keyboard input remains
+available in every layout. The question mark opens the controls guide.
+
+Gold is the pickup or a rival carrying the parcel. Mint is the
 delivery. Earnings are simulated. The local high score is saved at game over.
 
 ## Geography
@@ -47,7 +55,8 @@ Three.js is vendored in js/vendor. The renderer batches old-city walls, roofs,
 side streets and the Hawa Mahal details, partitions instances spatially and
 adjusts resolution for frame load. The controller uses small simulation steps,
 smoothed steering and camera follow. The opening illustration and game audio
-were generated for this edition. Commentary uses ten separate cues in one
-MP3 with browser Hindi speech fallback. The ambience loops under procedural
+were generated for this edition. Commentary uses 16 original Hindi meme takes and 10 alternate lines, with
+browser Hindi speech fallback. Event priority, a single pending reaction, and
+street noise ducking keep deliveries and rival callouts audible. The ambience loops under procedural
 vehicle and action sounds. Anton is bundled under the SIL Open Font License
 in assets/OFL.txt.

@@ -78,68 +78,13 @@
   let lastFrame = performance.now();
   const projVec = new THREE.Vector3();
 
-  const input = {
-    up: false,
-    down: false,
-    left: false,
-    right: false,
-    nitro: false
-  };
+  const controls = createDrivingControls(() => state === 'playing');
+  const keys = controls.keys;
 
   els.bestScore.textContent = `BEST: ₹${bestScore}`;
 
   window.addEventListener('resize', () => {
     world3d?.resize();
-  });
-
-  // Automatic Device Detection (Phone / Tablet / Desktop) + Manual Override
-  const touchControlsEl = document.getElementById('touch-controls');
-  const controlsStripEl = document.getElementById('controls-strip');
-  let controlMode = 'auto';
-  let touchActive = false;
-
-  function detectDeviceType() {
-    const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    const minDim = Math.min(window.innerWidth, window.innerHeight);
-    const maxDim = Math.max(window.innerWidth, window.innerHeight);
-    if (!hasTouch && !coarsePointer) return 'desktop';
-    if (maxDim <= 760 || minDim <= 520) return 'phone';
-    return 'tablet';
-  }
-
-  function applyControlMode() {
-    const detected = detectDeviceType();
-    if (controlMode === 'touch') {
-      touchActive = true;
-    } else if (controlMode === 'desktop') {
-      touchActive = false;
-    } else {
-      touchActive = detected === 'phone' || detected === 'tablet';
-    }
-
-    touchControlsEl.classList.toggle('hidden', !touchActive);
-    const toggleBtn = document.getElementById('btn-toggle-touch');
-    if (toggleBtn) {
-      toggleBtn.style.borderColor = touchActive ? '#f5c518' : '';
-    }
-    if (controlsStripEl) {
-      controlsStripEl.innerHTML = touchActive
-        ? '<span><b>◀ / ▶</b> Steer</span><span><b>RACE / BRAKE</b> Drive</span><span><b>☕ NITRO</b> Boost</span><span><b>Tap Icons</b> Chappal / Bomb / Horn</span><span><b>🎥</b> 3D Cam</span>'
-        : '<span><b>WASD / Arrows</b> Drive</span><span><b>Shift</b> Chai Nitro</span><span><b>Space / H</b> Horn</span><span><b>E / Click</b> Chappal</span><span><b>Q / R-Click</b> Sutli Bomb</span><span><b>C</b> 3D Cam</span><span><b>M</b> Jaipur Map</span>';
-    }
-  }
-
-  window.addEventListener('resize', applyControlMode);
-  applyControlMode();
-
-  document.querySelectorAll('.mode-pill').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      document.querySelectorAll('.mode-pill').forEach((p) => p.classList.remove('selected'));
-      pill.classList.add('selected');
-      controlMode = pill.dataset.mode;
-      applyControlMode();
-    });
   });
 
   const riders = Object.entries(window.GameEntities.RIDERS);
@@ -164,7 +109,7 @@
     document.getElementById('btn-change-rider').click();
   };
   window.addEventListener('blur', () => {
-    for (const k in input) input[k] = false;
+    controls.reset();
     if (state === 'playing') togglePause();
     Sound.updateEngine(0, false);
   });
@@ -364,7 +309,7 @@
       }
     }
     Sound.speakMeme(0);
-    for(const key in input) input[key]=false;
+    controls.reset();
     clearDynamic3D();
 
     const startNode = MapRef.NODES.badiChaupar;
@@ -372,7 +317,7 @@
     player.angle = Math.atan2(MapRef.NODES.winds.y-player.y,MapRef.NODES.winds.x-player.x);
     player.graceTimer = 2.5;
     player.mesh3d = world3d.createPlayerMesh(player.cfg);
-    player.syncMesh3D(0, input, false);
+    player.syncMesh3D(0, controls.sample(), false);
 
     world3d.camPos.set(player.x - Math.cos(player.angle) * 102, 56, player.y - Math.sin(player.angle) * 102);
     world3d.camLook.set(player.x + Math.cos(player.angle) * 72, 27, player.y + Math.sin(player.angle) * 72);
@@ -419,6 +364,8 @@
     activeOrder.mode = 'dropoff';
     player.hasParcel = true;
     Sound.playPickup();
+    Sound.sting("steal");
+    Sound.speakMeme(12);
     showMemeBanner('PARCEL CHHEEN LIYA! 🛵💨', 'linear-gradient(135deg, #2a9d8f, #10b981)');
     pushFeed(`Snatched the parcel back from ${rival.racerName}!`);
     updateGps();
@@ -494,6 +441,7 @@
   }
 
   function endGame(reason, verdict) {
+    controls.reset();
     state = 'gameover';
     Sound.updateEngine(0, false);
     if (money > bestScore) {
@@ -522,6 +470,7 @@
       return;
     }
 
+    const input = controls.sample();
     const nitroActive = player.update(dt, input, MapRef);
     player.syncMesh3D(dt, input, nitroActive);
     Sound.roadEffects(player.speed,nitroActive,input.down);
@@ -552,7 +501,8 @@
       activeOrder.timer -= dt;
       if (activeOrder.timer <= 0) {
         combo = 1;
-        Sound.playCrash();
+        Sound.sting("fail");
+        Sound.speakMeme(13);
         pushFeed('Order late! Customer cancelled & left 1★.');
         createOrder();
       } else if (!activeOrder.holder) {
@@ -615,7 +565,7 @@
           updateGps();
         } else if (activeOrder.holder === t && Math.hypot(t.x - activeOrder.dropoff.x, t.y - activeOrder.dropoff.y) < 68) {
           combo = 1;
-          Sound.playAlert();
+          Sound.playAlert(true);
           showMemeBanner(`${t.racerName.toUpperCase()} DELIVERED IT FIRST! 😭`, 'linear-gradient(135deg, #991b1b, #dc2626)');
           pushFeed(`${t.racerName} beat you to ${activeOrder.dropoff.name}! New order spawned.`);
           createOrder();
@@ -647,7 +597,8 @@
           kaleshCount++;
           triggerShake(8, 0.22);
           Sound.playCrash();
-          Sound.speakMeme(1);
+          Sound.sting("thump");
+          Sound.speakMeme(t.type === "bus" || player.hp < 30 ? 14 : 1);
           spawnParticles(player.x, player.y, 0xe63946, 12, 180);
           addFloatingText(player.x, player.y, `-${dmg} HP!`, '#e63946');
           if (player.hp <= 0) {
@@ -748,8 +699,8 @@
         } else {
           Sound.playUdta();
           player.flyTimer = 6.0;
-          showMemeBanner('UDTA HI PHIRUN! 🎅✨', 'linear-gradient(135deg, #db2777, #9333ea)');
-          addFloatingText(p.x, p.y, 'UDTA HI PHIRUN!', '#ff8fab');
+          showMemeBanner('PAPA KI PARI! ✨', 'linear-gradient(135deg, #db2777, #9333ea)');
+          addFloatingText(p.x, p.y, 'PAPA KI PARI!', '#ff8fab');
         }
         const edge = MapRef.EDGES[Math.floor(Math.random() * MapRef.EDGES.length)];
         const na = MapRef.NODES[edge[0]];
@@ -837,7 +788,8 @@
     els.countChappal.textContent = player.chappals;
     els.countBomb.textContent = player.bombs;
     els.cdHorn.textContent = player.hornCd > 0 ? `${player.hornCd.toFixed(1)}s` : 'READY';
-    els.cdNitro.textContent = player.nitro > 15 ? 'READY' : 'LOW';
+    els.cdNitro.textContent = player.boostLocked ? 'CHARGING' : 'READY';
+    document.getElementById('touch-nitro').classList.toggle('charging',!!player.boostLocked);
 
     if (activeOrder) {
       const target = getActiveTarget();
@@ -1063,11 +1015,11 @@
     }
     const k = e.key.toLowerCase();
     if (state !== "playing") return;
-    if (k === 'w' || e.key === 'ArrowUp') input.up = true;
-    if (k === 's' || e.key === 'ArrowDown') input.down = true;
-    if (k === 'a' || e.key === 'ArrowLeft') input.left = true;
-    if (k === 'd' || e.key === 'ArrowRight') input.right = true;
-    if (e.key === 'Shift') input.nitro = true;
+    if (k === 'w' || e.key === 'ArrowUp') keys.up = true;
+    if (k === 's' || e.key === 'ArrowDown') keys.down = true;
+    if (k === 'a' || e.key === 'ArrowLeft') keys.left = true;
+    if (k === 'd' || e.key === 'ArrowRight') keys.right = true;
+    if (e.key === 'Shift') keys.nitro = true;
 
     if (e.repeat) return;
     if (k === 'e') throwChappal();
@@ -1082,11 +1034,11 @@
   window.addEventListener('keyup', (e) => {
     if (state === 'menu') return;
     const k = e.key.toLowerCase();
-    if (k === 'w' || e.key === 'ArrowUp') input.up = false;
-    if (k === 's' || e.key === 'ArrowDown') input.down = false;
-    if (k === 'a' || e.key === 'ArrowLeft') input.left = false;
-    if (k === 'd' || e.key === 'ArrowRight') input.right = false;
-    if (e.key === 'Shift') input.nitro = false;
+    if (k === 'w' || e.key === 'ArrowUp') keys.up = false;
+    if (k === 's' || e.key === 'ArrowDown') keys.down = false;
+    if (k === 'a' || e.key === 'ArrowLeft') keys.left = false;
+    if (k === 'd' || e.key === 'ArrowRight') keys.right = false;
+    if (e.key === 'Shift') keys.nitro = false;
 
     const now = performance.now();
     if (now - lastToggleAt < 100) return;
@@ -1104,7 +1056,7 @@
   });
 
   canvas.addEventListener('mousedown', (e) => {
-    if (state !== 'playing' || touchActive) return;
+    if (state !== 'playing' || controls.touch) return;
     if (e.button === 0) throwChappal();
     if (e.button === 2) dropSutliBomb();
   });
@@ -1112,7 +1064,7 @@
 
   function toggleFullMap() {
     if (state === 'playing') {
-      for (const key in input) input[key]=false;
+      controls.reset();
       state = 'fullmap';
       renderFullMap();
       fullmapModal.classList.remove('hidden');
@@ -1124,7 +1076,7 @@
 
   function togglePause() {
     if (state === 'playing') {
-      for (const key in input) input[key]=false;
+      controls.reset();
       state = 'paused';
       pauseModal.classList.remove('hidden');
     } else if (state === 'paused') {
@@ -1151,11 +1103,7 @@
 
   document.getElementById('btn-toggle-touch').addEventListener('click', (e) => {
     e.currentTarget.blur();
-    controlMode = touchActive ? 'desktop' : 'touch';
-    document.querySelectorAll('.mode-pill').forEach((p) => {
-      p.classList.toggle('selected', p.dataset.mode === controlMode);
-    });
-    applyControlMode();
+    togglePause();
   });
 
   document.getElementById('btn-change-rider').addEventListener('click', () => {
@@ -1176,29 +1124,4 @@
   document.getElementById('slot-bomb').addEventListener('click', dropSutliBomb);
   document.getElementById('slot-horn').addEventListener('click', honkHorn);
 
-  const bindTouch = (id, key) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    const activePointers = new Set();
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      activePointers.add(e.pointerId);
-      input[key] = true;
-    });
-    const release = (e) => {
-      e.preventDefault();
-      activePointers.delete(e.pointerId);
-      if (activePointers.size === 0) input[key] = false;
-    };
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('pointerleave', release);
-  };
-  bindTouch('slot-nitro', 'nitro');
-  bindTouch('touch-left', 'left');
-  bindTouch('touch-right', 'right');
-  bindTouch('touch-gas', 'up');
-  bindTouch('touch-brake', 'down');
-  bindTouch('touch-nitro', 'nitro');
 })();

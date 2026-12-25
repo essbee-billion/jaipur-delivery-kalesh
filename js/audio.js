@@ -6,11 +6,12 @@
       this.muted = false;
       this.engineOsc = null;
       this.engineGain = null;
-      this.lastVoiceAt = -Infinity;
-      this.ready = Promise.all(['commentary','bazaar'].map(async id => {
+      this.plays = [];
+      this.nextLine = 0;
+      this.ready = Promise.allSettled(['memes','commentary','bazaar'].map(async id => {
         const data = await fetch('assets/' + id + '.mp3').then(r => r.arrayBuffer());
         this[id] = await new OfflineAudioContext(1,1,44100).decodeAudioData(data);
-      })).catch(() => {});
+      }));
     }
 
     init() {
@@ -64,23 +65,68 @@
       } catch (_) {}
     }
 
-    // Each isolated line has a 3.5s slot in the local voice recording.
+    // A single short queue keeps a nearby pickup from being lost during the
+    // opening line. A delivery, theft or timeout supersedes lesser reactions.
     speakMeme(index) {
-      const now = performance.now();
-      if (!this.ctx || this.muted || (index && now - this.lastVoiceAt < 3100)) return;
-      this.lastVoiceAt = now;
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const priority = [4,5,11,13,15].includes(index) ? 3 :
+        [1,2,3,7,9,10,12,14].includes(index) ? 2 : 1;
+      if (index && now < this.nextLine) {
+        if (priority < 2 || priority < (this.pending?.priority || 0)) return;
+        this.pending = {index,priority};
+        return;
+      }
+      this.pending = null;
+      const count = this.plays[index] || 0;
+      this.plays[index] = count + 1;
+      // Alternate takes on repeated events without making the first gag random.
+      const useOld = index < 10 && this.commentary && (!this.memes || count % 3 === 2);
+      const buffer = useOld ? this.commentary : this.memes;
       this.voice?.stop();
-      if (this.commentary) {
-        this.voice = this.ctx.createBufferSource();
-        this.voice.buffer = this.commentary;
-        this.voice.connect(this.ctx.destination);
-        this.voice.start(0, index * 3.5, 3.42);
+      window.speechSynthesis?.cancel();
+      this.nextLine = now + 3.25;
+      if (buffer) {
+        const voice = this.ctx.createBufferSource();
+        voice.buffer = buffer;
+        voice.playbackRate.value = 1.075;
+        voice.connect(this.ctx.destination);
+        voice.start(0,index*3.5,3.45);
+        this.voice = voice;
       } else if (window.speechSynthesis) {
-        const lines = ["पधारो म्हारे जयपुर! चल भाई, रेस शुरू!","भाई, सड़क है, बैटल रॉयल नहीं!","ये ले, हवाई चप्पल!","पार्सल मिल गया, अब भाग!","अरे, ऑर्डर ले गया वो!","पैसे आ गए! अब होगी पार्टी!","चाय पी, रॉकेट बन!","अरे भाई भाई भाई!","कचौरी ठंडी हो जाएगी यार!","उड़ता हुआ जयपुर!"];
+        const lines = ["जयपुर वालों, आज तो सिस्टम हिला देंगे!","भाई, ये क्या कर रहा है तू?","मम्मी की चप्पल! निशाना एकदम सटीक!","पार्सल अपना है! बाकी सब मोह माया!","अरे, मेरे साथ स्कैम हो गया!","पच्चीस दिन में पैसा डबल? आज ही डबल!","चाय पियो, बिस्कुट खाओ, भागो!","मारो, मुझे मारो! दिवाली है क्या?","जल्दी बोल, कल सुबह पनवेल निकलना है!","पापा की परी, हवा में उड़ी!","बोलो ज़ुबान केसरी! जयपुर एडिशन!","गज़ब बेइज़्ज़ती है यार!","ये तो धोती खोल रहा है!","रसौड़े में कौन था? कचौरी कहाँ है?","ओ भाई! मुझे घर जाना है!","मौज कर दी, भाई ने!"];
         const line = new SpeechSynthesisUtterance(lines[index]);
         line.lang = 'hi-IN';
-        speechSynthesis.cancel();
         speechSynthesis.speak(line);
+      }
+      // Leave room for the punchline in the street noise.
+      this.bed.gain.cancelScheduledValues(now);
+      this.bed.gain.setTargetAtTime(.08,now,.04);
+      this.bed.gain.setTargetAtTime(.27,now+2.8,.14);
+    }
+
+    // Pitch sweeps for the comedy sting, comeback and flight cues.
+    sting(kind) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const sweeps = {
+        fail: [[330,90,.36,0],[180,48,.42,.24]],
+        steal: [[105,710,.16,0],[340,96,.24,.14]],
+        fly: [[280,1420,.48,0],[320,1660,.46,.06]],
+        thump: [[142,39,.26,0],[76,36,.36,.03]]
+      };
+      for(const [a,b,length,offset] of sweeps[kind]){
+        const osc=this.ctx.createOscillator(),gain=this.ctx.createGain();
+        const t=now+offset;
+        osc.type=kind==='thump'?'sine':'triangle';
+        osc.frequency.setValueAtTime(a,t);
+        osc.frequency.exponentialRampToValueAtTime(b,t+length);
+        gain.gain.setValueAtTime(.001,t);
+        gain.gain.linearRampToValueAtTime(kind === 'thump' ? .24 : .085,t+.012);
+        gain.gain.exponentialRampToValueAtTime(.001,t+length);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t+length+.01);
       }
     }
 
@@ -88,16 +134,22 @@
       if (!this.ctx || !this.engineOsc || !this.engineGain) return;
       if (this.active !== (active && !this.muted)) {
         this.active = active && !this.muted;
-        this.bed.gain.setTargetAtTime(this.active ? 0.27 : 0, this.ctx.currentTime, 0.12);
         if (!this.active) {
+          this.bed.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.bed.gain.setTargetAtTime(0,this.ctx.currentTime,.035);
+          this.pending = null;
+          this.nextLine = 0;
           this.voice?.stop();
           window.speechSynthesis?.cancel();
+        } else if (this.ctx.currentTime >= this.nextLine) {
+          this.bed.gain.setTargetAtTime(.27,this.ctx.currentTime,.1);
         }
       }
       if (this.muted || !active) {
         this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
         return;
       }
+      if (this.pending && this.ctx.currentTime >= this.nextLine) this.speakMeme(this.pending.index);
       const freq = 52 + Math.min(1.5, speedRatio) * 90;
       const vol = 0.016 + Math.min(1, speedRatio) * 0.026;
       this.pulse.frequency.setTargetAtTime(freq*.503,this.ctx.currentTime,.08);
@@ -226,6 +278,7 @@
       filter.connect(gain);
       gain.connect(this.ctx.destination);
       noise.start(now);
+      this.sting("thump");
       this.speakMeme(7);
     }
 
@@ -244,7 +297,7 @@
         osc.start(now + i * 0.06);
         osc.stop(now + i * 0.06 + 0.3);
       });
-      this.speakMeme(7);
+      this.speakMeme(10);
     }
 
     playUdta() {
@@ -262,10 +315,11 @@
         osc.start(now + i * 0.055);
         osc.stop(now + i * 0.055 + 0.27);
       });
+      this.sting("fly");
       this.speakMeme(9);
     }
 
-    playAlert() {
+    playAlert(lost = false) {
       if (this.muted || !this.ctx) return;
       const now = this.ctx.currentTime;
       [740, 520, 740, 520].forEach((freq, i) => {
@@ -280,7 +334,8 @@
         osc.start(now + i * 0.08);
         osc.stop(now + i * 0.08 + 0.08);
       });
-      this.speakMeme(4);
+      this.sting(lost ? 'fail' : 'steal');
+      this.speakMeme(lost ? 11 : 4);
     }
 
     playCash() {
@@ -298,7 +353,7 @@
         osc.start(now + i * 0.055);
         osc.stop(now + i * 0.055 + 0.26);
       });
-      this.speakMeme(5);
+      this.speakMeme((this.plays[5]||0) > (this.plays[15]||0) ? 15 : 5);
     }
 
     playCrash() {
