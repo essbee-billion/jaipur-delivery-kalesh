@@ -182,18 +182,20 @@
         antialias: true,
         powerPreference: 'high-performance'
       });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.setSize(window.innerWidth, window.innerHeight, false);
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.resolution = this.renderer.getPixelRatio();
+      this.frameLoad = 0;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.12;
 
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x9fd0f0);
-      this.scene.fog = new THREE.FogExp2(0xd8cbb8, 0.00032);
+      this.scene.fog = new THREE.FogExp2(0xffdec0, 0.00152);
 
-      this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 4, 4200);
+      this.camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 3, 1450);
       this.camMode = 'chase'; // 'chase' | 'elevated'
       this.camPos = new THREE.Vector3(4289, 130, 3900);
       this.camLook = new THREE.Vector3(4289, 14, 3696);
@@ -215,8 +217,69 @@
       this.buildPinkCityWallsAndGates();
       this.buildMetroCorridor();
       this.buildBuildingsAwningsAndTrees();
+      OldCity.build(this);
       this.buildLandmarks3D();
+      this.partitionInstances();
       this.buildTargetBeacon();
+      // Reject remote groups before traversing their children in the shadow and colour passes.
+      this.sectors = this.scene.children.filter(o => o.isGroup && o !== this.dynamicGroup && o !== this.beaconGroup);
+      this.scene.updateMatrixWorld();
+      for(const obj of this.scene.children) {
+        if(obj.isMesh && obj !== this.lakeMesh && obj !== this.skyDome) obj.matrixAutoUpdate=false;
+      }
+    }
+
+    // Partition city-wide instances so the camera and the sun can cull distant blocks.
+    partitionInstances() {
+      const matrix=new THREE.Matrix4();
+      for (const obj of this.scene.children.slice()) {
+        if (!obj.isInstancedMesh) continue;
+        const tiles=new Map();
+        for(let i=0;i<obj.count;i++){
+          obj.getMatrixAt(i,matrix);
+          const id=Math.floor(matrix.elements[12]/1600)*100+Math.floor(matrix.elements[14]/1600);
+          if(!tiles.has(id))tiles.set(id,[]);
+          tiles.get(id).push(i);
+        }
+        for(const indices of tiles.values()){
+          const tile=new THREE.InstancedMesh(obj.geometry,obj.material,indices.length);
+          indices.forEach((i,j)=>{
+            obj.getMatrixAt(i,matrix);
+            tile.setMatrixAt(j,matrix);
+          });
+          tile.computeBoundingSphere();
+          tile.castShadow=obj.castShadow;
+          tile.receiveShadow=obj.receiveShadow;
+          this.scene.add(tile);
+        }
+        this.scene.remove(obj);
+        obj.dispose();
+      }
+    }
+
+    // Combine repeated palace details into a few draws, one per finish.
+    batchPalace(group) {
+      const batches=new Map();
+      for(const mesh of group.children.slice()){
+        const key=mesh.material.map || mesh.material;
+        if(!batches.has(key))batches.set(key,[]);
+        batches.get(key).push(mesh);
+      }
+      for(const parts of batches.values()){
+        const data={position:[],normal:[],uv:[]};
+        for(const m of parts){
+          m.updateMatrix();
+          const geom=m.geometry.index?m.geometry.toNonIndexed():m.geometry;
+          geom.applyMatrix4(m.matrix);
+          for(const name in data)data[name].push(...geom.attributes[name].array);
+          group.remove(m);
+        }
+        const g=new THREE.BufferGeometry();
+        for(const name in data)g.setAttribute(name,new THREE.Float32BufferAttribute(data[name],name==='uv'?2:3));
+        const m=new THREE.Mesh(g,parts[0].material);
+        m.receiveShadow=m.castShadow=true;
+        group.add(m);
+      }
     }
 
     resize() {
@@ -227,20 +290,20 @@
 
     setupLightsAndSky() {
       // Bright Clear Jaipur Daytime Sky Dome
-      const skyGeo = new THREE.SphereGeometry(3400, 24, 16);
+      const skyGeo = new THREE.SphereGeometry(1370, 24, 16);
       const skyMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         uniforms: {
           topColor: { value: new THREE.Color(0x2c78c5) },
-          midColor: { value: new THREE.Color(0x88c7f2) },
+          midColor: { value: new THREE.Color(0x65bcd7) },
           bottomColor: { value: new THREE.Color(0xf6d9b8) }
         },
         vertexShader: `
           varying vec3 vWorldPos;
           void main() {
             vec4 wp = modelMatrix * vec4(position, 1.0);
-            vWorldPos = wp.xyz;
+            vWorldPos = position;
             gl_Position = projectionMatrix * viewMatrix * wp;
           }
         `,
@@ -253,24 +316,25 @@
             float h = normalize(vWorldPos).y;
             vec3 col = mix(bottomColor, midColor, smoothstep(-0.04, 0.25, h));
             col = mix(col, topColor, smoothstep(0.25, 0.78, h));
-            gl_FragColor = vec4(col, 1.0);
+            gl_FragColor = vec4(mix(vec3(1.,.865,.74),col,smoothstep(0.,.23,h)), 1.0);
           }
         `
       });
       this.skyDome = new THREE.Mesh(skyGeo, skyMat);
       this.scene.add(this.skyDome);
+      this.skyDome.frustumCulled=false;
 
-      const hemi = new THREE.HemisphereLight(0xfff9ee, 0x9c7b5c, 1.05);
+      const hemi = new THREE.HemisphereLight(0xfff5df, 0xffc69e, 1.75);
       this.scene.add(hemi);
 
-      this.sunLight = new THREE.DirectionalLight(0xfff4de, 1.95);
+      this.sunLight = new THREE.DirectionalLight(0xffefd2, 2.3);
       this.sunLight.position.set(4200, 680, 3600);
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.width = 2048;
-      this.sunLight.shadow.mapSize.height = 2048;
+      this.sunLight.shadow.mapSize.width = 1024;
+      this.sunLight.shadow.mapSize.height = 1024;
       this.sunLight.shadow.camera.near = 60;
       this.sunLight.shadow.camera.far = 2000;
-      const d = 520;
+      const d = 310;
       this.sunLight.shadow.camera.left = -d;
       this.sunLight.shadow.camera.right = d;
       this.sunLight.shadow.camera.top = d;
@@ -295,10 +359,10 @@
 
       // Walled Pink City Sandstone Plinth (covering accurate tilted Pink City bounds)
       const pinkBase = new THREE.Mesh(
-        new THREE.BoxGeometry(1760, 0.3, 880),
+        new THREE.BoxGeometry(8580, 0.3, 5166),
         new THREE.MeshStandardMaterial({ color: 0xb96c54, roughness: 0.9 })
       );
-      pinkBase.position.set(4080, 0.15, 3650);
+      pinkBase.position.set(20500, 0.15, 18839);
       pinkBase.rotation.y = -0.06;
       pinkBase.receiveShadow = true;
       this.scene.add(pinkBase);
@@ -321,7 +385,7 @@
       ];
       hillSpecs.forEach(([hx, hz, rad, h, rot]) => {
         const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 8), hillMat);
-        cone.position.set(hx, h * 0.42, hz);
+        cone.position.set(hx*5, h * 0.42, hz*5);
         cone.rotation.y = rot;
         cone.scale.set(1.3, 1, 0.9);
         cone.receiveShadow = true;
@@ -483,7 +547,7 @@
       }
 
       // Iconic Jaipur Chaupars & Roundabout Fountains
-      const roundabouts = ['chotiChaupar', 'badiChaupar', 'ramganj', 'statueCircle', 'rambagh', 'narayanSingh'];
+      const roundabouts = ['statueCircle'];
       const stoneMat = new THREE.MeshStandardMaterial({ color: 0xf6e3c5, roughness: 0.7 });
       const terraMat = new THREE.MeshStandardMaterial({ color: 0xd96b52, roughness: 0.75 });
       const waterMat = new THREE.MeshStandardMaterial({ color: 0x4cc9f0, roughness: 0.15, metalness: 0.4 });
@@ -588,16 +652,12 @@
 
     buildMetroCorridor() {
       const { NODES } = this.MapRef;
-      // Real Jaipur Metro Pink Line Path: Sodala -> Civil Lines -> Jaipur Junction -> Sindhi Camp -> Chandpole -> Choti Chaupar -> Tripolia -> Badi Chaupar
+      // Real Jaipur Metro Pink Line Path: Sodala -> Civil Lines -> Jaipur Junction -> Sindhi Camp
       const route = [
         NODES.sodala,
         NODES.civilLines,
         NODES.jaipurJunction,
-        NODES.sindhiCamp,
-        NODES.chandpole,
-        NODES.chotiChaupar,
-        NODES.tripolia,
-        NODES.badiChaupar
+        NODES.sindhiCamp // Underground beyond the western approach
       ];
       const concreteMat = new THREE.MeshStandardMaterial({ color: 0xc2beb8, roughness: 0.78 });
       const railMat = new THREE.MeshStandardMaterial({ color: 0xe63973, roughness: 0.5 });
@@ -772,13 +832,13 @@
 
         if (lm.type === 'hawamahal') {
           // True-to-life 5-Storey Hawa Mahal Honeycomb Facade (East-facing onto Sireh Deori Bazaar!)
-          g.rotation.y = Math.PI / 2;
+          g.rotation.y = Math.PI / 2 - .23;
           for (let tier = 0; tier < 5; tier++) {
-            const w = 136 - tier * 20;
+            const w = 178 - Math.max(0,tier-1) * 36;
             const d = 48 - tier * 5;
             const h = 23;
             const y = 11.5 + tier * 22;
-            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tier % 2 === 0 ? terraMat : darkTerraMat);
+            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({map:this.tex.pinkFacade}));
             body.position.y = y;
             body.castShadow = true;
             body.receiveShadow = true;
@@ -788,15 +848,18 @@
             ledge.position.y = y + h / 2;
             g.add(ledge);
 
-            const bays = Math.max(3, 7 - tier);
+            const bays = Math.round(w / 13);
             for (let j = 0; j < bays; j++) {
               const jx = -w * 0.4 + (j / (bays - 1)) * (w * 0.8);
               const bay = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, h * 0.78, 6), terraMat);
               bay.position.set(jx, y, d / 2 + 3.5);
               g.add(bay);
-              const jaali = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, h * 0.55, 6), trimMat);
-              jaali.position.set(jx, y, d / 2 + 4.4);
+              const jaali = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, h * 0.5, 8), darkTerraMat);
+              jaali.position.set(jx, y, d / 2 + 5.8);
               g.add(jaali);
+              const lattice = new THREE.Mesh(new THREE.BoxGeometry(9,11,1),new THREE.MeshStandardMaterial({map:this.tex.pinkFacade}));
+              lattice.position.set(jx,y,d/2+10.2);
+              g.add(lattice);
               const cap = new THREE.Mesh(new THREE.SphereGeometry(5.8, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), terraMat);
               cap.position.set(jx, y + h * 0.4, d / 2 + 3.5);
               g.add(cap);
@@ -991,7 +1054,8 @@
           g.add(roof);
         }
 
-        // Crisp 3D Landmark Nameplate
+        if (lm.type === 'hawamahal') this.batchPalace(g);
+        // Landmark Nameplate
         const signTex = this.createLandmarkLabelTexture(lm.name, lm.desc);
         const spriteMat = new THREE.SpriteMaterial({ map: signTex, transparent: true, depthTest: true });
         const sprite = new THREE.Sprite(spriteMat);
@@ -999,7 +1063,7 @@
         const spriteY = lm.type === 'mall' ? 195 : lm.type === 'tower' ? 168 : lm.type === 'airport' ? 162 : lm.type === 'hawamahal' ? 148 : isRoadCircle ? 52 : 106;
         sprite.position.set(isRoadCircle ? -46 : 0, spriteY, isRoadCircle ? 42 : 0);
         sprite.scale.set(isRoadCircle ? 70 : 94, isRoadCircle ? 19 : 25, 1);
-        g.add(sprite);
+        if (!isRoadCircle && lm.type !== "hawamahal") g.add(sprite);
 
         this.scene.add(g);
       }
@@ -1037,12 +1101,12 @@
       const beamMat = new THREE.MeshBasicMaterial({
         color: 0xf4a261,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.14,
         side: THREE.DoubleSide,
         depthWrite: false
       });
-      this.beaconBeam = new THREE.Mesh(new THREE.CylinderGeometry(16, 36, 460, 18, 1, true), beamMat);
-      this.beaconBeam.position.y = 230;
+      this.beaconBeam = new THREE.Mesh(new THREE.CylinderGeometry(12, 25, 120, 18, 1, true), beamMat);
+      this.beaconBeam.position.y = 60;
       this.beaconGroup.add(this.beaconBeam);
 
       const ringMat = new THREE.MeshBasicMaterial({ color: 0xf4a261, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
@@ -1072,9 +1136,15 @@
       }
 
       const pts = [...gpsPath, { x: activeTarget.x, y: activeTarget.y }];
-      const arrowGeo = new THREE.ConeGeometry(8, 18, 3);
-      arrowGeo.rotateX(Math.PI / 2);
-      const arrowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 });
+      if (!this.arrowGeo) {
+        const shape = new THREE.Shape();
+        shape.moveTo(0,9);shape.lineTo(10,-4);shape.lineTo(10,-10);
+        shape.lineTo(0,1);shape.lineTo(-10,-10);shape.lineTo(-10,-4);
+        this.arrowGeo = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2);
+      }
+      const arrowGeo = this.arrowGeo;
+      const arrowMat = this.arrowMat ||= new THREE.MeshBasicMaterial({ color, side:THREE.DoubleSide });
+      arrowMat.color.setHex(color);
 
       for (let i = 0; i < pts.length - 1; i++) {
         const p1 = pts[i];
@@ -1082,11 +1152,13 @@
         const dx = p2.x - p1.x;
         const dz = p2.y - p1.y;
         const dist = Math.hypot(dx, dz);
-        if (dist < 20) continue;
+        if (dist < 50) continue;
         const ang = Math.atan2(dz, dx);
-        const steps = Math.max(1, Math.floor(dist / 105));
+        const steps = Math.max(1, Math.ceil(dist / 85));
         for (let s = 0; s < steps; s++) {
-          const t = (s + 0.5) / steps;
+          if (this.gpsArrows.length >= 22) return;
+          const t = 1 - (steps-s-.5)*85/dist;
+          if (t<0) continue;
           const m = new THREE.Mesh(arrowGeo, arrowMat);
           m.position.set(p1.x + dx * t, 4, p1.y + dz * t);
           m.rotation.y = -ang + Math.PI / 2;
@@ -1140,22 +1212,22 @@
       bar.position.set(9, 20.5, 0);
       bodyGrp.add(bar);
 
-      const bag = new THREE.Mesh(new THREE.BoxGeometry(11, 12, 11), bodyMat);
-      bag.position.set(-11, 17, 0);
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(11, 11, 11), bodyMat);
+      bag.position.set(-11, 16, 0);
       bag.castShadow = true;
       bodyGrp.add(bag);
 
       const bagAccent = new THREE.Mesh(new THREE.BoxGeometry(11.4, 3, 11.4), darkMat);
-      bagAccent.position.set(-11, 21, 0);
+      bagAccent.position.set(-11, 20, 0);
       bodyGrp.add(bagAccent);
 
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(7, 11, 8), bodyMat);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(7, 12, 10), bodyMat);
       torso.position.set(0, 18, 0);
       torso.rotation.z = -0.18;
       torso.castShadow = true;
       bodyGrp.add(torso);
 
-      const helmet = new THREE.Mesh(new THREE.SphereGeometry(4.4, 12, 10), darkMat);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(4.6, 24, 16), bodyMat);
       helmet.position.set(2, 26.5, 0);
       helmet.castShadow = true;
       bodyGrp.add(helmet);
@@ -1163,6 +1235,39 @@
       const visor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.5, 5.6), new THREE.MeshStandardMaterial({ color: 0x4cc9f0, metalness: 0.8, roughness: 0.1 }));
       visor.position.set(5, 26.5, 0);
       bodyGrp.add(visor);
+
+      function part(geometry,material,x,y,z) {
+        const mesh=new THREE.Mesh(geometry,material);
+        mesh.position.set(x,y,z);
+        mesh.castShadow=true;
+        bodyGrp.add(mesh);
+        return mesh;
+      }
+      function limb(a,b,r,mat) {
+        const vector=b.clone().sub(a), mid=a.clone().lerp(b,.5);
+        const joint=part(new THREE.CapsuleGeometry(r,vector.length(),4,8),mat,...mid);
+        joint.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),vector.normalize());
+      }
+      const V=(...p)=>new THREE.Vector3(...p);
+      const skin=new THREE.MeshStandardMaterial({color:0xa95731});
+      for(const side of [-1,1]){
+        const z=side*4, elbow=V(3,17,1.4*z);
+        limb(V(0,21,z),elbow,1.6,bodyMat);
+        limb(elbow,V(9,20,1.5*z),1.14,skin);
+        limb(V(-1,13,z),V(5,12,z),2,darkMat);
+        limb(V(5,12,z),V(4,6,z),1.7,darkMat);
+        limb(V(9,20,1.3*z),V(10,25,2.1*z),.32,metalMat);
+        part(new THREE.SphereGeometry(1.6),metalMat,10,25,2.1*z).scale.x=.36;
+        part(new THREE.SphereGeometry(1.1),new THREE.MeshBasicMaterial({color:0xff8822}),-15.6,10,z);
+      }
+      part(new THREE.SphereGeometry(4.7,20,16),darkMat,2,26.5,0).scale.z=.22;
+      part(new THREE.SphereGeometry(5,16,12),bodyMat,-9,8,0).scale.set(1.72,.96,1.36);
+      part(new THREE.BoxGeometry(1,2.1,6),new THREE.MeshBasicMaterial({color:0xff2323}),-17.4,10,0);
+      part(new THREE.BoxGeometry(1,2.8,5),metalMat,-17,6.8,0);
+      for(const w of [rearW,frontW])w.add(new THREE.Mesh(new THREE.CylinderGeometry(3,3,4,16).rotateX(Math.PI/2),metalMat));
+      const bolt=new THREE.Shape();
+      bolt.moveTo(-.4,3);bolt.lineTo(-2,-.3);bolt.lineTo(0,-.3);bolt.lineTo(-.7,-3);bolt.lineTo(2,.6);bolt.lineTo(.4,.6);bolt.lineTo(1.6,3);
+      part(new THREE.ShapeGeometry(bolt),darkMat,-16.6,15.8,0).rotation.y=-Math.PI/2;
 
       // Kesari / Zubaan Shield Aura
       const shieldMesh = new THREE.Mesh(
@@ -1186,12 +1291,12 @@
       wingsGroup.visible = false;
       bodyGrp.add(wingsGroup);
 
-      // Carried Golden Parcel Indicator above scooter
+      // Mint reflective strip on the courier bag while carrying an order
       const parcelBox = new THREE.Mesh(
-        new THREE.BoxGeometry(8, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xf4a261, emissive: 0xf4a261, emissiveIntensity: 0.45 })
+        new THREE.BoxGeometry(11.6, 2, 11.6),
+        new THREE.MeshBasicMaterial({color:0x42ffd0})
       );
-      parcelBox.position.set(-11, 28, 0);
+      parcelBox.position.set(-11, 20, 0);
       parcelBox.visible = false;
       bodyGrp.add(parcelBox);
 
@@ -1213,7 +1318,7 @@
       const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 });
 
       if (type === 'auto') {
-        const greenMat = new THREE.MeshStandardMaterial({ color: 0x2a9d8f, roughness: 0.5 });
+        const greenMat = new THREE.MeshStandardMaterial({ color: 0x127044, roughness: 0.5 });
         const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.4 });
         const darkMat = new THREE.MeshStandardMaterial({ color: 0x1d1d1d, roughness: 0.8 });
         const lower = new THREE.Mesh(new THREE.BoxGeometry(30, 10, 18), greenMat);
@@ -1227,6 +1332,17 @@
         const wind = new THREE.Mesh(new THREE.BoxGeometry(2, 8, 14), darkMat);
         wind.position.set(11, 16, 0);
         g.add(wind);
+        for(const side of [-1,1]){
+          const windowPane = new THREE.Mesh(new THREE.BoxGeometry(20,8,1),darkMat);
+          windowPane.position.set(-2,16,side*8.6);
+          g.add(windowPane);
+          const lamp=new THREE.Mesh(new THREE.SphereGeometry(1.55,8,6),new THREE.MeshBasicMaterial({color:0xffedd3}));
+          lamp.position.set(15,8,side*5);
+          g.add(lamp);
+        }
+        const plate=new THREE.Mesh(new THREE.BoxGeometry(1,3,7),yellowMat);
+        plate.position.set(-15,8,0);
+        g.add(plate);
         [[-10, -8], [-10, 8], [11, 0]].forEach(([wx, wz]) => {
           const w = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 3, 10), tireMat);
           w.rotation.x = Math.PI / 2;
@@ -1393,7 +1509,12 @@
     }
 
     removeMesh(mesh) {
-      if (mesh && mesh.parent) mesh.parent.remove(mesh);
+      if (!mesh) return;
+      mesh.removeFromParent();
+      mesh.traverse(m => {
+        m.geometry?.dispose();
+        m.material?.dispose();
+      });
     }
 
     toggleCameraMode() {
@@ -1415,7 +1536,7 @@
       }
 
       for (let i = 0; i < this.gpsArrows.length; i++) {
-        this.gpsArrows[i].position.y = 4 + Math.sin(time * 6 - i * 0.6) * 1.5;
+        this.gpsArrows[i].position.y = 2.3;
       }
 
       for (const tr of this.metroTrains) {
@@ -1441,8 +1562,8 @@
         let desiredPos;
         let desiredLook;
         if (this.camMode === 'chase') {
-          const distBack = 142 + speedRatio * 32;
-          const height = 94 + flyHeight + speedRatio * 14;
+          const distBack = 102 + speedRatio * 18;
+          const height = 56 + flyHeight + speedRatio * 10;
           desiredPos = new THREE.Vector3(
             player.x - fwdX * distBack,
             height,
@@ -1450,7 +1571,7 @@
           );
           desiredLook = new THREE.Vector3(
             player.x + fwdX * 72,
-            16 + flyHeight * 0.5,
+            27 + flyHeight * 0.7,
             player.y + fwdZ * 72
           );
         } else {
@@ -1458,26 +1579,40 @@
           desiredLook = new THREE.Vector3(player.x + fwdX * 30, 12 + flyHeight * 0.5, player.y + fwdZ * 30);
         }
 
-        const smooth = Math.min(1, 7.5 * dt);
+        const smooth = 1 - Math.exp(-16 * dt);
         this.camPos.lerp(desiredPos, smooth);
-        this.camLook.lerp(desiredLook, Math.min(1, 10 * dt));
+        const fov = (this.camera.aspect < .85 ? 80 : 64) + speedRatio * 9;
+        if(Math.abs(this.camera.fov-fov)>.08){
+          this.camera.fov += (fov-this.camera.fov)*smooth;
+          this.camera.updateProjectionMatrix();
+        }
+        this.camLook.lerp(desiredLook, 1 - Math.exp(-19 * dt));
 
         this.camera.position.copy(this.camPos);
+        // Lift the view over obstructions in tight turns and back alleys.
+        if (this.camMode === 'chase') {
+          const rise = OldCity.cameraLift(player,this.camPos);
+          this.lift = Math.max(rise,(this.lift||0)*Math.exp(-6*dt));
+          this.camera.position.y += this.lift;
+        }
         if (shakeTimer > 0) {
           this.camera.position.x += (Math.random() - 0.5) * shakeMag * 1.4;
           this.camera.position.y += (Math.random() - 0.5) * shakeMag * 1.0;
           this.camera.position.z += (Math.random() - 0.5) * shakeMag * 1.4;
         }
-        this.camera.lookAt(this.camLook);
+        if(this.camMode==='chase' && this.lift>0){
+          const follow = Math.min(1,this.lift/50);
+          this.camera.lookAt(THREE.MathUtils.lerp(this.camLook.x,player.x,follow),this.camLook.y,THREE.MathUtils.lerp(this.camLook.z,player.y,follow));
+        } else this.camera.lookAt(this.camLook);
 
-        const snap = 8;
+        const snap = 1;
         const sx = Math.round(player.x / snap) * snap;
         const sz = Math.round(player.y / snap) * snap;
-        this.sunLight.position.set(sx + 240, 560, sz + 180);
+        this.sunLight.position.set(sx + 420, 480, sz - 240);
         this.sunLight.target.position.set(sx, 0, sz);
         this.sunLight.target.updateMatrixWorld();
 
-        this.skyDome.position.set(player.x, 0, player.y);
+        this.skyDome.position.copy(this.camera.position);
       } else {
         // Orbit around Hawa Mahal & Badi Chaupar on Start Screen
         const orbitAngle = time * 0.16;
@@ -1487,6 +1622,25 @@
         this.skyDome.position.set(focus.x, 0, focus.y);
       }
 
+      for(const flag of this.flags){
+        const center=flag.geometry.boundingSphere.center;
+        const dx=center.x-this.camera.position.x,dz=center.z-this.camera.position.z;
+        flag.visible=dx*dx+dz*dz>119*119;
+      }
+      for(const g of this.sectors) g.visible=g.position.distanceToSquared(this.camera.position)<1250*1250;
+      for (const obj of this.dynamicGroup.children) {
+        obj.visible = obj.position.distanceToSquared(this.camera.position)<950*950;
+      }
+      // Avoid oscillating after a single slow frame or after resuming the tab.
+      this.frameLoad += dt>.032 ? 1 : dt<.019 ? -1 : 0;
+      if (Math.abs(this.frameLoad)>=65){
+        const next=THREE.MathUtils.clamp(this.resolution+(this.frameLoad>0?-.2:.1),.7,Math.min(1.5,devicePixelRatio));
+        if (next!==this.resolution){
+          this.resolution=next;
+          this.renderer.setPixelRatio(next);
+        }
+        this.frameLoad=0;
+      }
       this.renderer.render(this.scene, this.camera);
     }
   }

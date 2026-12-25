@@ -1,13 +1,13 @@
-// Geographically Accurate Jaipur Map (Projected from Real Lat/Lng Coordinates)
+// Jaipur arcade graph with OSM-aligned central junctions (Projected from Real Lat/Lng Coordinates)
 (function (global) {
-  const WORLD_WIDTH = 6000;
-  const WORLD_HEIGHT = 8600;
+  const WORLD_WIDTH = 30000;
+  const WORLD_HEIGHT = 43000;
 
   // Real-world GPS -> World (x, z) projection centered on Jaipur, Rajasthan
   function project(lat, lng) {
     return {
-      x: Math.round(250 + (lng - 75.735) * 44000),
-      y: Math.round(250 + (26.995 - lat) * 48000)
+      x: Math.round(1250 + (lng - 75.735) * 220000),
+      y: Math.round(1250 + (26.995 - lat) * 246000)
     };
   }
 
@@ -28,25 +28,26 @@
 
     // Walled Pink City Grid (Sawai Jai Singh's 9-Square Chowkri Plan)
     nahargarhRdN: node(26.9310, 75.8065, 'Brahmpuri / Nahargarh Rd'),
-    cityPalaceN: node(26.9295, 75.8215, 'Govind Dev Ji / City Palace N'),
-    subhashChowk: node(26.9292, 75.8285, 'Subhash Chowk'),
+    cityPalaceN: node(26.92853, 75.8194, 'Govind Dev Ji / City Palace N'),
+    subhashChowk: node(26.92968, 75.82877, 'Subhash Chowk'),
 
-    chandpole: node(26.9255, 75.8054, 'Chandpole Gate'),
-    chotiChaupar: node(26.9250, 75.8130, 'Choti Chaupar'),
-    tripolia: node(26.9239, 75.8200, 'Tripolia Bazaar (Isarlat)'),
-    badiChaupar: node(26.9232, 75.8268, 'Badi Chaupar'),
-    ramganj: node(26.9222, 75.8345, 'Ramganj Chaupar'),
-    surajpole: node(26.9212, 75.8415, 'Surajpole Gate'),
+    chandpole: node(26.92691, 75.80847, 'Chandpole Gate'),
+    chotiChaupar: node(26.92470, 75.81846, 'Choti Chaupar'),
+    tripolia: node(26.92381, 75.82269, 'Tripolia Bazaar (Isarlat)'),
+    winds: node(26.92393, 75.82715, 'Hawa Mahal Road'),
+    badiChaupar: node(26.92296, 75.82682, 'Badi Chaupar'),
+    ramganj: node(26.92126, 75.83471, 'Ramganj Chaupar'),
+    surajpole: node(26.91925, 75.84436, 'Surajpole Gate'),
 
-    kishanpoleMid: node(26.9195, 75.8144, 'Kishanpole Bazaar'),
-    chauraRastaMid: node(26.9195, 75.8197, 'Chaura Rasta'),
-    johariMid: node(26.9195, 75.8252, 'Johari Bazaar'),
+    kishanpoleMid: node(26.9195, 75.81711, 'Kishanpole Bazaar'),
+    chauraRastaMid: node(26.9195, 75.82155, 'Chaura Rasta'),
+    johariMid: node(26.9195, 75.82582, 'Johari Bazaar'),
 
     sindhiCamp: node(26.9225, 75.7995, 'Sindhi Camp Bus Stand'),
-    ajmeriGate: node(26.9170, 75.8158, 'Ajmeri Gate'),
-    newGate: node(26.9172, 75.8195, 'New Gate'),
-    sanganeriGate: node(26.9175, 75.8240, 'Sanganeri Gate'),
-    ghatGate: node(26.9168, 75.8325, 'Ghat Gate'),
+    ajmeriGate: node(26.91775, 75.81665, 'Ajmeri Gate'),
+    newGate: node(26.91686, 75.82078, 'New Gate'),
+    sanganeriGate: node(26.91598, 75.82480, 'Sanganeri Gate'),
+    ghatGate: node(26.91422, 75.83306, 'Ghat Gate'),
     transportNagar: node(26.9105, 75.8485, 'Transport Nagar (NH-21)'),
 
     // West & MI Road Corridor
@@ -92,7 +93,7 @@
     // Pink City Grid (East-West)
     ['nahargarhRdN', 'cityPalaceN', 'Purani Basti / Brahmpuri', 84, true, false],
     ['cityPalaceN', 'subhashChowk', 'Sireh Deori North', 84, true, false],
-    ['subhashChowk', 'zorawarGate', 'Amer Gate Marg', 86, true, false],
+
 
     ['chandpole', 'chotiChaupar', 'Chandpole Bazaar', 100, true, false],
     ['chotiChaupar', 'tripolia', 'Tripolia Bazaar', 100, true, false],
@@ -100,17 +101,17 @@
     ['badiChaupar', 'ramganj', 'Ramganj Bazaar', 94, true, false],
     ['ramganj', 'surajpole', 'Surajpole Bazaar', 90, true, false],
 
-    ['kishanpoleMid', 'chauraRastaMid', 'Bapu / Nehru Bazaar', 84, true, false],
-    ['chauraRastaMid', 'johariMid', 'Bapu Bazaar', 84, true, false],
 
-    ['ajmeriGate', 'newGate', 'Pink City South Wall Rd', 90, true, false],
-    ['newGate', 'sanganeriGate', 'MI Road / Bapu Link', 96, true, false],
+
+    ['ajmeriGate', 'newGate', 'Nehru Bazaar', 90, true, false],
+    ['newGate', 'sanganeriGate', 'Bapu Bazaar', 96, true, false],
     ['sanganeriGate', 'ghatGate', 'Agra Road Link', 94, true, false],
 
     // Pink City Grid (North-South)
     ['nahargarhRdN', 'chandpole', 'Nahargarh Road', 84, true, false],
-    ['cityPalaceN', 'tripolia', 'City Palace Marg', 86, true, false],
-    ['subhashChowk', 'badiChaupar', 'Hawa Mahal / Sireh Deori Rd', 96, true, false],
+    ['cityPalaceN', 'chotiChaupar', 'Gangauri Bazaar', 86, true, false],
+    ['winds', 'badiChaupar', 'Hawa Mahal Road', 82, true, false],
+    ['subhashChowk', 'winds', 'Hawa Mahal / Sireh Deori Rd', 96, true, false],
 
     ['chandpole', 'sindhiCamp', 'Station - Chandpole Link', 94, false, false],
     ['chotiChaupar', 'kishanpoleMid', 'Kishanpole Bazaar', 90, true, false],
@@ -131,7 +132,7 @@
 
     ['jaipurJunction', 'khasaKothi', 'Station Road', 104, false, true],
     ['khasaKothi', 'sindhiCamp', 'Sansar Chandra Rd', 96, false, false],
-    ['sindhiCamp', 'chandpole', 'Sansar Chandra - Chandpole', 92, false, false],
+
     ['khasaKothi', 'panchBatti', 'MI Road (Mirza Ismail Rd)', 110, false, true],
     ['panchBatti', 'ajmeriGate', 'MI Road', 110, false, true],
     ['panchBatti', 'statueCircle', 'Bhagwan Das Rd', 98, false, false],
@@ -172,17 +173,17 @@
 
   // Real Jaipur Landmarks Placed at Accurate GPS Positions (offset slightly off road centers where appropriate)
   function lmAt(id, name, nodeId, lat, lng, type, color, desc, dx = 0, dy = 0) {
-    const p = project(lat, lng);
+    const p = ['chaupar','circle','shop','palace_lake'].includes(type) ? NODES[nodeId] : project(lat, lng);
     return { id, name, node: nodeId, x: p.x + dx, y: p.y + dy, type, color, desc };
   }
 
   const LANDMARKS = [
     lmAt('lm_amer', 'Amer Fort', 'amerFort', 26.9855, 75.8513, 'fort', '#e9c46a', 'Sheesh Mahal & Maota Lake', 120, -45),
     lmAt('lm_jaigarh', 'Jaigarh Fort', 'jaigarhFort', 26.9851, 75.8456, 'fort', '#d4a373', 'Jaivana Cannon Ridge', -95, -55),
-    lmAt('lm_jalmahal', 'Jal Mahal', 'jalMahal', 26.9530, 75.8467, 'palace_lake', '#4cc9f0', 'Man Sagar Lake', 165, 0),
+    lmAt('lm_jalmahal', 'Jal Mahal', 'jalMahal', 26.9530, 75.8467, 'palace_lake', '#4cc9f0', 'Man Sagar Lake', 484, 0),
     lmAt('lm_nahargarh', 'Nahargarh Fort', 'nahargarh', 26.9373, 75.8155, 'fort', '#f4a261', 'Aravalli Sunset Point', -70, -85),
     lmAt('lm_citypalace', 'City Palace & Jantar Mantar', 'tripolia', 26.9258, 75.8236, 'palace', '#f4a261', 'Chandra Mahal & Samrat Yantra', -40, -55),
-    lmAt('lm_hawamahal', 'Hawa Mahal', 'badiChaupar', 26.9239, 75.8267, 'hawamahal', '#ef8368', 'Palace of Winds (953 Jharokhas)', -78, -95),
+    lmAt('lm_hawamahal', 'Hawa Mahal', 'winds', 26.92393, 75.82676, 'hawamahal', '#ef8368', 'Palace of Winds (953 Jharokhas)', 0, 0),
     lmAt('lm_isarlat', 'Sargasuli (Isar Lat)', 'tripolia', 26.9233, 75.8191, 'tower', '#f6e3c5', '7-Storey Victory Tower', -60, 70),
     lmAt('lm_chotichaupar', 'Choti Chaupar', 'chotiChaupar', 26.9250, 75.8130, 'chaupar', '#e76f51', 'Pink City West Chaupar', 0, 0),
     lmAt('lm_badichaupar', 'Badi Chaupar', 'badiChaupar', 26.9232, 75.8268, 'chaupar', '#e76f51', 'Pink City Heart', 0, 0),
@@ -206,6 +207,7 @@
 
   // Authentic Jaipur Orders
   const ORDER_ITEMS = [
+    { item: 'Hawa Mahal Masala Chai', fromId: 'lm_hawamahal' },
     { item: 'Hot Pyaz Kachori (Rawat)', fromId: 'lm_rawat' },
     { item: 'Kesaria Ghewar (LMB)', fromId: 'lm_johari' },
     { item: 'Kulhad Kesar Lassi', fromId: 'lm_lassiwala' },
@@ -286,6 +288,22 @@
     return [NODES[goalId]];
   }
 
+  // Start routing from the current road, not the nearest junction behind the rider.
+  function route(player,target) {
+    let road, best=Infinity;
+    for(const [a,b] of EDGES){
+      const start=NODES[a],end=NODES[b];
+      const d=distToSegment(player.x,player.y,start.x,start.y,end.x,end.y);
+      if(d<best){best=d;road=[start,end]}
+    }
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    const paths=road.map(p=>findRoadPath(p.x,p.y,target.x,target.y));
+    const length=points=>points.reduce((sum,p,i)=>sum+distance(points[i-1]||player,p),0);
+    const path=length(paths[0])<length(paths[1])?paths[0]:paths[1];
+    if(path.length>1 && distance(path[0],player)<38)path.shift();
+    return path;
+  }
+
   function distToSegment(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -319,7 +337,7 @@
   // Generate street-hugging Pink City bazaar colonnades & modern Jaipur city blocks
   const BUILDINGS = [];
   const TREES = [];
-  const LAKE_CENTER = project(26.9530, 75.8476); // Man Sagar Lake center
+  const LAKE_CENTER = project(26.9530, 75.8472); // Man Sagar Lake center
   const CENTRAL_PARK = project(26.9045, 75.8095); // Central Park Jaipur
   const JAWAHAR_CIRCLE = NODES.patrikaGate;
   const RAM_NIWAS = project(26.9116, 75.8195);
@@ -328,6 +346,7 @@
     const rng = mulberry32(20261225);
 
     const canPlace = (cx, cy, radius) => {
+      if (cx > 16210 && cx < 24790 && cy > 16256 && cy < 21422) return false;
       if (cx < 200 || cx > WORLD_WIDTH - 200 || cy < 200 || cy > WORLD_HEIGHT - 200) return false;
       if (isNearAnyRoad(cx, cy, radius + 12)) return false;
       // Avoid Man Sagar Lake
@@ -380,13 +399,13 @@
           const cy = na.y + uy * dist + ny * offset * side;
 
           if (!canPlace(cx, cy, Math.max(bw, bh) * 0.52)) {
-            if (!isNearAnyRoad(cx, cy, 18) && rng() > 0.55) {
+            if (!(cx > 16210 && cx < 24790 && cy > 16256 && cy < 21422) && !isNearAnyRoad(cx, cy, 18) && rng() > 0.55) {
               TREES.push({ x: cx, y: cy, r: 15 + rng() * 9 });
             }
             continue;
           }
 
-          const isModernHub = (cx > 2900 && cy > 6300) || (cx < 1200 && cy > 3800 && cy < 4800) || (cy > 3800 && cy < 4300 && cx > 2500 && cx < 4200);
+          const isModernHub = (cx > 14500 && cy > 31500) || (cx < 6000 && cy > 19000 && cy < 24000) || (cy > 19000 && cy < 21500 && cx > 12500 && cx < 21000);
           const height3d = isPink
             ? 46 + rng() * 36
             : isModernHub
@@ -409,50 +428,26 @@
       }
     }
 
-    // 2. Fill interior city blocks with secondary havelis, apartments & neem trees
-    for (let gx = 450; gx < WORLD_WIDTH - 400; gx += 190) {
-      for (let gy = 550; gy < WORLD_HEIGHT - 400; gy += 190) {
-        if (gx < 3600 && gy < 2800) continue; // Northwest Aravalli hills
-        if (gx > 4700 && gy < 1700) continue; // Northeast Amer valley hills
-        const cx = gx + (rng() - 0.5) * 45;
-        const cy = gy + (rng() - 0.5) * 45;
-        const bw = 72 + rng() * 44;
-        const bh = 72 + rng() * 44;
-        if (!canPlace(cx, cy, Math.max(bw, bh) * 0.55)) continue;
-
-        if (rng() > 0.72) {
-          TREES.push({ x: cx, y: cy, r: 18 + rng() * 10 });
-          continue;
-        }
-
-        const isPink = cx >= 3200 && cx <= 4850 && cy >= 3300 && cy <= 4050;
-        const isModernHub = (cx > 2800 && cy > 6200) || (cy > 3800 && cy < 4400 && cx > 2500);
-        BUILDINGS.push({
-          x: cx - bw / 2,
-          y: cy - bh / 2,
-          w: bw,
-          h: bh,
-          angle: 0,
-          isPinkCity: isPink,
-          isModernHub,
-          hasAwning: false,
-          height3d: isPink ? 44 + rng() * 34 : isModernHub ? 75 + rng() * 110 : 44 + rng() * 58,
-          hasChhatri: isPink && rng() > 0.65
-        });
-      }
-    }
-
-    // 3. Park Trees inside Central Park & Ram Niwas Garden
-    for (let i = 0; i < 42; i++) {
-      const a = rng() * Math.PI * 2;
-      const r = 35 + rng() * 165;
-      const tx = CENTRAL_PARK.x + Math.cos(a) * r;
-      const ty = CENTRAL_PARK.y + Math.sin(a) * r;
-      if (!isNearAnyRoad(tx, ty, 16)) TREES.push({ x: tx, y: ty, r: 18 + rng() * 10 });
-    }
   })();
 
+  // Swept player movement is bounded to <12 units per physics step.
+  const grid = new Map();
+  for (const b of BUILDINGS) {
+    for(let x=Math.floor((b.x-20)/256); x<=Math.floor((b.x+b.w+20)/256); x++){
+      for(let y=Math.floor((b.y-20)/256); y<=Math.floor((b.y+b.h+20)/256); y++){
+        const id=x*1000+y;
+        if(!grid.has(id)) grid.set(id,[]);
+        grid.get(id).push(b);
+      }
+    }
+  }
+  const empty=[];
+  function nearBuildings(x,y) {
+    return grid.get(Math.floor(x/256)*1000+Math.floor(y/256)) || empty;
+  }
+
   global.JaipurMap = {
+    nearBuildings,
     WORLD_WIDTH,
     WORLD_HEIGHT,
     NODES,
@@ -468,6 +463,7 @@
     project,
     isNearAnyRoad,
     distToSegment,
+    route,
     findRoadPath,
     nearestNode
   };

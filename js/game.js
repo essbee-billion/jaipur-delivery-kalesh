@@ -6,7 +6,7 @@
   const { Player, TrafficUnit } = window.GameEntities;
 
   const canvas = document.getElementById('game-canvas');
-  const world3d = new World3D(canvas, MapRef);
+  let world3d;
   const miniCanvas = document.getElementById('minimap-canvas');
   const miniCtx = miniCanvas.getContext('2d');
   const fullMapCanvas = document.getElementById('fullmap-canvas');
@@ -89,12 +89,11 @@
   els.bestScore.textContent = `BEST: ₹${bestScore}`;
 
   window.addEventListener('resize', () => {
-    world3d.resize();
+    world3d?.resize();
   });
 
   // Automatic Device Detection (Phone / Tablet / Desktop) + Manual Override
   const touchControlsEl = document.getElementById('touch-controls');
-  const detectedLabelEl = document.getElementById('device-detected-label');
   const controlsStripEl = document.getElementById('controls-strip');
   let controlMode = 'auto';
   let touchActive = false;
@@ -111,15 +110,6 @@
 
   function applyControlMode() {
     const detected = detectDeviceType();
-    const labelMap = {
-      desktop: 'Detected: Desktop (Keyboard + Mouse)',
-      tablet: 'Detected: Tablet (Touch Controls)',
-      phone: 'Detected: Mobile Phone (Touch Controls)'
-    };
-    if (detectedLabelEl) {
-      detectedLabelEl.textContent = labelMap[detected];
-    }
-
     if (controlMode === 'touch') {
       touchActive = true;
     } else if (controlMode === 'desktop') {
@@ -152,12 +142,31 @@
     });
   });
 
-  document.querySelectorAll('.rider-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      document.querySelectorAll('.rider-card').forEach((c) => c.classList.remove('selected'));
-      card.classList.add('selected');
-      selectedRider = card.dataset.rider;
-    });
+  const riders = Object.entries(window.GameEntities.RIDERS);
+  const specs = ['Quick acceleration', 'Sharp handling', 'Extra HP · 25% tips', 'Top speed'];
+  let selection = 0;
+  function cycle(dir) {
+    selection = (selection + dir + riders.length) % riders.length;
+    const [key, cfg] = riders[selection];
+    selectedRider = key;
+    document.getElementById('brand').textContent = cfg.name;
+    document.getElementById('spec').textContent = specs[selection];
+    document.querySelector('.helmet').style.color = cfg.color;
+  }
+  document.getElementById('prev').onclick = () => cycle(-1);
+  document.getElementById('next').onclick = () => cycle(1);
+  const guide = document.getElementById('guide');
+  document.getElementById('help').onclick = () => guide.showModal();
+  document.getElementById('close-help').onclick = () => guide.close();
+  document.getElementById('menu-audio').onclick = () => document.getElementById('btn-mute').click();
+  document.getElementById('quit').onclick = () => {
+    pauseModal.classList.add('hidden');
+    document.getElementById('btn-change-rider').click();
+  };
+  window.addEventListener('blur', () => {
+    for (const k in input) input[k] = false;
+    if (state === 'playing') togglePause();
+    Sound.updateEngine(0, false);
   });
 
   function showMemeBanner(text, bg = 'linear-gradient(135deg, #f59e0b, #ef4444)') {
@@ -227,20 +236,25 @@
     }
   }
 
+  let firstOrder;
   function createOrder() {
     if (player) player.hasParcel = false;
     for (const t of traffic) t.hasParcel = false;
 
-    const itemObj = MapRef.ORDER_ITEMS[Math.floor(Math.random() * MapRef.ORDER_ITEMS.length)];
-    const pickupLm = MapRef.LANDMARKS.find((l) => l.id === itemObj.fromId) || MapRef.LANDMARKS[0];
-    let dropLm = pickupLm;
-    while (dropLm.id === pickupLm.id) {
-      dropLm = MapRef.LANDMARKS[Math.floor(Math.random() * MapRef.LANDMARKS.length)];
-    }
+    const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+    const stop = l => ({...l, x:MapRef.NODES[l.node].x, y:MapRef.NODES[l.node].y});
+    const stops = MapRef.LANDMARKS.map(stop);
+    const shops = MapRef.ORDER_ITEMS.map(item => ({item, spot: stops.find(l => l.id === item.fromId)}));
+    const nearby = shops.filter(s => distance(player,s.spot) > 180).sort((a,b) => distance(player,a.spot)-distance(player,b.spot));
+    const {item:itemObj, spot:pickupLm} = firstOrder ? shops[0] : nearby[Math.floor(Math.random()*3)];
+    const options = stops.filter(l => l.node !== pickupLm.node && distance(l,pickupLm)>350)
+      .sort((a,b) => distance(pickupLm,a)-distance(pickupLm,b));
+    const dropLm = firstOrder ? {...MapRef.NODES.subhashChowk, node:'subhashChowk'} : options[Math.floor(Math.random()*(deliveries<3 ? 6 : options.length))];
+    firstOrder = false;
 
     const dist = Math.hypot(pickupLm.x - dropLm.x, pickupLm.y - dropLm.y);
-    const baseReward = Math.round(110 + dist * 0.055);
-    const timeLimit = Math.round(38 + dist * 0.024);
+    const baseReward = Math.round(110 + dist * 0.027);
+    const timeLimit = Math.round(38 + (dist + distance(player,pickupLm)) * 0.009);
 
     activeOrder = {
       title: itemObj.item,
@@ -269,8 +283,8 @@
   function updateGps() {
     const target = getActiveTarget();
     if (!target || !player) return;
-    gpsPath = MapRef.findRoadPath(player.x, player.y, target.x, target.y);
-    world3d.updateGpsPath(gpsPath, target);
+    gpsPath = MapRef.route(player,target);
+    world3d.updateGpsPath([player,...gpsPath],target);
   }
 
   function spawnTraffic(count) {
@@ -295,6 +309,15 @@
       traffic.push(unit);
     }
 
+    for (const [i,type] of ['auto','suv','auto','cow','auto'].entries()) {
+      const unit = new TrafficUnit(type,'subhashChowk','winds',MapRef);
+      const n = MapRef.NODES.winds;
+      unit.x = n.x + 65 + i*62 + (i%2 ? -20 : 19);
+      unit.y = n.y - 210 - i*260;
+      unit.mesh3d = world3d.createTrafficMesh(type);
+      unit.syncMesh3D();
+      traffic.push(unit);
+    }
     // 2. Ambient Jaipur Traffic (Autos, JCTSL Buses, SUVs, Cows)
     const types = ['auto', 'auto', 'auto', 'suv', 'bus', 'cow', 'cow'];
     let attempts = 0;
@@ -320,9 +343,11 @@
       const nb = MapRef.NODES[edge[1]];
       const t = 0.2 + Math.random() * 0.6;
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const mesh3d = world3d.createPickupMesh(kind);
+
       const px = na.x + (nb.x - na.x) * t;
       const py = na.y + (nb.y - na.y) * t;
+      if (Math.hypot(px-player.x,py-player.y)<350) continue;
+      const mesh3d=world3d.createPickupMesh(kind);
       mesh3d.position.set(px, 0, py);
       pickups.push({ x: px, y: py, kind, bob: Math.random() * Math.PI * 2, mesh3d });
     }
@@ -330,16 +355,27 @@
 
   function startGame() {
     Sound.init();
+    if (!world3d) {
+      try { world3d = new World3D(canvas, MapRef); }
+      catch (error) {
+        console.error(error);
+        alert('Unable to start the 3D renderer. Enable hardware acceleration and WebGL, then reload.');
+        return;
+      }
+    }
+    Sound.speakMeme(0);
+    for(const key in input) input[key]=false;
     clearDynamic3D();
 
     const startNode = MapRef.NODES.badiChaupar;
-    player = new Player(selectedRider, startNode.x + 22, startNode.y - 54);
+    player = new Player(selectedRider, startNode.x + 27, startNode.y - 55);
+    player.angle = Math.atan2(MapRef.NODES.winds.y-player.y,MapRef.NODES.winds.x-player.x);
     player.graceTimer = 2.5;
     player.mesh3d = world3d.createPlayerMesh(player.cfg);
     player.syncMesh3D(0, input, false);
 
-    world3d.camPos.set(player.x - Math.cos(player.angle) * 148, 76, player.y - Math.sin(player.angle) * 148);
-    world3d.camLook.set(player.x + Math.cos(player.angle) * 72, 18, player.y + Math.sin(player.angle) * 72);
+    world3d.camPos.set(player.x - Math.cos(player.angle) * 102, 56, player.y - Math.sin(player.angle) * 102);
+    world3d.camLook.set(player.x + Math.cos(player.angle) * 72, 27, player.y + Math.sin(player.angle) * 72);
 
     money = 0;
     deliveries = 0;
@@ -355,8 +391,9 @@
     floatingTexts = [];
     hornRings = [];
 
-    spawnTraffic(68);
-    spawnRoadPickups(30);
+    firstOrder = true;
+    spawnTraffic(139);
+    spawnRoadPickups(95);
     createOrder();
 
     els.appName.textContent = player.cfg.name;
@@ -370,8 +407,9 @@
     hud.classList.remove('hidden');
 
     state = 'playing';
-    showMemeBanner('JAIPUR KALESH SHURU!', 'linear-gradient(135deg, #d96b52, #f5c518)');
-    pushFeed('Race rival riders to grab the parcel first at Badi Chaupar!');
+    lastFrame = performance.now();
+    updateHud();
+    pushFeed('Follow the gold arrows to Hawa Mahal.');
   }
 
   function stealParcelFromRival(rival) {
@@ -486,9 +524,10 @@
 
     const nitroActive = player.update(dt, input, MapRef);
     player.syncMesh3D(dt, input, nitroActive);
+    Sound.roadEffects(player.speed,nitroActive,input.down);
     Sound.updateEngine(Math.abs(player.speed) / player.cfg.maxSpeed, true);
 
-    if ((nitroActive || player.flyTimer > 0) && Math.random() < 0.7) {
+    if ((nitroActive || player.flyTimer > 0) && Math.random() < 34 * dt) {
       spawnParticles(
         player.x - Math.cos(player.angle) * 18,
         player.y - Math.sin(player.angle) * 18,
@@ -503,12 +542,13 @@
       if (shakeTimer === 0) shakeMag = 0;
     }
 
-    if (Math.floor(gameTime * 2) !== Math.floor((gameTime - dt) * 2)) {
+    if (Math.floor(gameTime * 6) !== Math.floor((gameTime - dt) * 6)) {
       updateGps();
     }
 
     // Active Parcel Race & Delivery Logic
     if (activeOrder) {
+      if (activeOrder.timer >= 10 && activeOrder.timer-dt < 10) Sound.speakMeme(8);
       activeOrder.timer -= dt;
       if (activeOrder.timer <= 0) {
         combo = 1;
@@ -522,6 +562,7 @@
           activeOrder.mode = 'dropoff';
           player.hasParcel = true;
           Sound.playPickup();
+          Sound.speakMeme(3);
           showMemeBanner(`PARCEL GRABBED! RUSH TO ${activeOrder.dropoff.name.toUpperCase()}!`, 'linear-gradient(135deg, #2a9d8f, #059669)');
           addFloatingText(player.x, player.y, 'PARCEL MIL GAYA!', '#f5c518');
           updateGps();
@@ -586,7 +627,7 @@
       if (player.flyTimer > 0) continue;
 
       const d = Math.hypot(player.x - t.x, player.y - t.y);
-      if (d < player.radius + t.radius) {
+      if (d < player.radius + t.radius && !t.stunTimer) {
         if (player.shieldTimer > 0 || nitroActive) {
           const a = Math.atan2(t.y - player.y, t.x - player.x);
           t.knockback(Math.cos(a) * 440, Math.sin(a) * 440, 1.3);
@@ -606,7 +647,7 @@
           kaleshCount++;
           triggerShake(8, 0.22);
           Sound.playCrash();
-          if (dmg >= 16) Sound.speakMeme('Chhodunga nahi bhai!', 1.0, 1.2);
+          Sound.speakMeme(1);
           spawnParticles(player.x, player.y, 0xe63946, 12, 180);
           addFloatingText(player.x, player.y, `-${dmg} HP!`, '#e63946');
           if (player.hp <= 0) {
@@ -772,7 +813,7 @@
       }
     }
 
-    updateHud();
+
   }
 
   function updateHud() {
@@ -782,7 +823,7 @@
     els.deliveries.textContent = deliveries;
     els.combo.textContent = `x${combo}`;
 
-    const kmh = Math.round(Math.abs(player.speed) * 0.14);
+    const kmh = Math.round(Math.abs(player.speed) * 0.24);
     els.speed.textContent = `${kmh} KM/H`;
 
     const hpPct = Math.round((player.hp / player.maxHp) * 100);
@@ -823,53 +864,40 @@
       els.orderFrom.textContent = activeOrder.pickup.name;
       els.orderTo.textContent = activeOrder.dropoff.name;
       els.orderReward.textContent = `Est. ₹${activeOrder.reward} (x${combo})`;
-      const distM = target ? Math.round(Math.hypot(player.x - target.x, player.y - target.y) * 0.65) : 0;
+      const distM = target ? Math.round(Math.hypot(player.x - target.x, player.y - target.y) / 2.21) : 0;
       els.orderDist.textContent = `${distM}m`;
     }
   }
 
-  function renderMinimap(activeTarget) {
-    const mw = miniCanvas.width;
-    const mh = miniCanvas.height;
-    miniCtx.fillStyle = '#191412';
-    miniCtx.fillRect(0, 0, mw, mh);
-
-    const sx = mw / MapRef.WORLD_WIDTH;
-    const sy = mh / MapRef.WORLD_HEIGHT;
-
-    miniCtx.strokeStyle = 'rgba(246, 227, 197, 0.28)';
-    miniCtx.lineWidth = 2;
-    for (const [a, b] of MapRef.EDGES) {
-      const na = MapRef.NODES[a];
-      const nb = MapRef.NODES[b];
-      miniCtx.beginPath();
-      miniCtx.moveTo(na.x * sx, na.y * sy);
-      miniCtx.lineTo(nb.x * sx, nb.y * sy);
-      miniCtx.stroke();
+  function renderMinimap(target) {
+    const c=miniCtx, size=miniCanvas.width, r=size/2;
+    c.fillStyle='#211d28';
+    c.fillRect(0,0,size,size);
+    c.save();
+    c.translate(r,r);
+    c.rotate(-player.angle-Math.PI/2);
+    c.scale(.165,.165);
+    c.translate(-player.x,-player.y);
+    c.lineCap=c.lineJoin='round';
+    function path(points,width,color){
+      c.strokeStyle=color;c.lineWidth=width;c.beginPath();
+      for(const p of points)c.lineTo(p.x,p.y);
+      c.stroke();
     }
-
-    // Rival Racers on Minimap
-    for (const t of traffic) {
-      if (!t.isParcelRacer) continue;
-      miniCtx.fillStyle = t.hasParcel ? '#ef4444' : '#c084fc';
-      miniCtx.beginPath();
-      miniCtx.arc(t.x * sx, t.y * sy, 3.2, 0, Math.PI * 2);
-      miniCtx.fill();
+    for(const [a,b,,,pink] of MapRef.EDGES)path([MapRef.NODES[a],MapRef.NODES[b]],43,pink?'#895042':'#625c60');
+    const color=target.mode==='pickup'?'#ffd129':'#48e9aa';
+    path([player,...gpsPath,target],15,color);
+    for(const t of traffic){
+      if(Math.abs(t.x-player.x)>800||Math.abs(t.y-player.y)>800)continue;
+      c.fillStyle=t.hasParcel?'#ff354b':t.isParcelRacer?'#ba92ff':'#d4aa87';
+      c.beginPath();c.arc(t.x,t.y,t.isParcelRacer?24:10,0,Math.PI*2);c.fill();
     }
-
-    if (activeTarget) {
-      miniCtx.fillStyle = activeTarget.mode === 'pickup' ? '#f4a261' : '#2a9d8f';
-      miniCtx.beginPath();
-      miniCtx.arc(activeTarget.x * sx, activeTarget.y * sy, 5, 0, Math.PI * 2);
-      miniCtx.fill();
-    }
-
-    if (player) {
-      miniCtx.fillStyle = '#f5c518';
-      miniCtx.beginPath();
-      miniCtx.arc(player.x * sx, player.y * sy, 4.5, 0, Math.PI * 2);
-      miniCtx.fill();
-    }
+    const k=Math.min(1,555/Math.max(1,Math.hypot(target.x-player.x,target.y-player.y)));
+    c.fillStyle=color;c.beginPath();
+    c.arc(player.x+(target.x-player.x)*k,player.y+(target.y-player.y)*k,38,0,Math.PI*2);c.fill();
+    c.restore();
+    c.fillStyle='white';c.strokeStyle='#211d28';c.lineWidth=2;
+    c.beginPath();c.moveTo(r,r-13);c.lineTo(r+10,r+9);c.lineTo(r,r+5);c.lineTo(r-10,r+9);c.closePath();c.stroke();c.fill();
   }
 
   function renderFullMap() {
@@ -903,14 +931,14 @@
 
     // Walled Pink City Highlight
     fullMapCtx.fillStyle = 'rgba(217, 107, 82, 0.18)';
-    fullMapCtx.fillRect(3200, 3260, 1780, 790);
+    fullMapCtx.fillRect(16210,16256,8580,5166);
 
     // Roads
     for (const [a, b, , rw, isPink] of MapRef.EDGES) {
       const na = MapRef.NODES[a];
       const nb = MapRef.NODES[b];
       fullMapCtx.strokeStyle = isPink ? '#d96b52' : '#7a726a';
-      fullMapCtx.lineWidth = rw * 0.55;
+      fullMapCtx.lineWidth = rw * 2.2;
       fullMapCtx.lineCap = 'round';
       fullMapCtx.beginPath();
       fullMapCtx.moveTo(na.x, na.y);
@@ -918,8 +946,13 @@
       fullMapCtx.stroke();
     }
 
+    fullMapCtx.strokeStyle='#ffcd25';
+    fullMapCtx.lineWidth=130;
+    fullMapCtx.beginPath();
+    for(const p of [player,...gpsPath])fullMapCtx.lineTo(p.x,p.y);
+    fullMapCtx.stroke();
     // Park & Lake Labels
-    fullMapCtx.font = '700 88px Outfit, sans-serif';
+    fullMapCtx.font = '700 570px Outfit, sans-serif';
     fullMapCtx.textAlign = 'center';
     fullMapCtx.fillStyle = '#74c69d';
     fullMapCtx.fillText('Central Park', MapRef.CENTRAL_PARK.x, MapRef.CENTRAL_PARK.y + 20);
@@ -967,34 +1000,35 @@
       'Sargasuli (Isar Lat)': 'Isar Lat'
     };
 
-    fullMapCtx.font = '700 84px Outfit, sans-serif';
+    fullMapCtx.font = '700 660px Outfit, sans-serif';
     for (const lm of MapRef.LANDMARKS) {
       fullMapCtx.fillStyle = '#ef8368';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(lm.x, lm.y, 44, 0, Math.PI * 2);
+      fullMapCtx.arc(lm.x, lm.y, 172, 0, Math.PI * 2);
       fullMapCtx.fill();
+      if (['lm_johari','lm_isarlat','lm_badichaupar','lm_lassiwala','lm_rawat','lm_citypalace'].includes(lm.id)) continue;
       const [ox, oy] = mapOffsets[lm.id] || [0, -78];
       const label = shortNames[lm.name] || lm.name;
       fullMapCtx.fillStyle = '#f6e3c5';
-      fullMapCtx.fillText(label, lm.x + ox, lm.y + oy);
+      fullMapCtx.fillText(label, lm.x + ox*8, lm.y + oy*8);
     }
 
     if (activeOrder) {
       fullMapCtx.fillStyle = '#f4a261';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(activeOrder.pickup.x, activeOrder.pickup.y, 78, 0, Math.PI * 2);
+      fullMapCtx.arc(activeOrder.pickup.x, activeOrder.pickup.y, 382, 0, Math.PI * 2);
       fullMapCtx.fill();
 
       fullMapCtx.fillStyle = '#2a9d8f';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(activeOrder.dropoff.x, activeOrder.dropoff.y, 78, 0, Math.PI * 2);
+      fullMapCtx.arc(activeOrder.dropoff.x, activeOrder.dropoff.y, 382, 0, Math.PI * 2);
       fullMapCtx.fill();
     }
 
     if (player) {
       fullMapCtx.fillStyle = '#f5c518';
       fullMapCtx.beginPath();
-      fullMapCtx.arc(player.x, player.y, 92, 0, Math.PI * 2);
+      fullMapCtx.arc(player.x, player.y, 325, 0, Math.PI * 2);
       fullMapCtx.fill();
     }
 
@@ -1002,11 +1036,15 @@
   }
 
   function loop(now) {
-    const dt = Math.min((now - lastFrame) / 1000, 0.05);
+    const dt = Math.max(0,Math.min((now - lastFrame) / 1000, 0.1));
     lastFrame = now;
-    update(dt);
-    world3d.updateAndRender(dt, gameTime, player, shakeMag, shakeTimer);
     if (state === 'playing') {
+      const steps = Math.ceil(dt * 90) || 1;
+      for(let i=0;i<steps;i++) update(dt/steps);
+      world3d.updateAndRender(dt, gameTime, player, shakeMag, shakeTimer);
+    } else if (Sound.active) Sound.updateEngine(0,false);
+    if (state === 'playing') {
+      updateHud();
       renderMinimap(getActiveTarget());
     }
     requestAnimationFrame(loop);
@@ -1015,7 +1053,16 @@
 
   // Keyboard Listeners
   window.addEventListener('keydown', (e) => {
+    if (state === 'menu') {
+      if (!guide.open && !e.repeat) {
+        if (e.key === 'ArrowLeft') cycle(-1);
+        if (e.key === 'ArrowRight') cycle(1);
+        if (e.key === 'Enter' && e.target === document.body) startGame();
+      }
+      return;
+    }
     const k = e.key.toLowerCase();
+    if (state !== "playing") return;
     if (k === 'w' || e.key === 'ArrowUp') input.up = true;
     if (k === 's' || e.key === 'ArrowDown') input.down = true;
     if (k === 'a' || e.key === 'ArrowLeft') input.left = true;
@@ -1033,6 +1080,7 @@
 
   let lastToggleAt = 0;
   window.addEventListener('keyup', (e) => {
+    if (state === 'menu') return;
     const k = e.key.toLowerCase();
     if (k === 'w' || e.key === 'ArrowUp') input.up = false;
     if (k === 's' || e.key === 'ArrowDown') input.down = false;
@@ -1041,7 +1089,7 @@
     if (e.key === 'Shift') input.nitro = false;
 
     const now = performance.now();
-    if (now - lastToggleAt < 350) return;
+    if (now - lastToggleAt < 100) return;
     if (k === 'c' && state === 'playing') {
       lastToggleAt = now;
       const m = world3d.toggleCameraMode();
@@ -1064,6 +1112,7 @@
 
   function toggleFullMap() {
     if (state === 'playing') {
+      for (const key in input) input[key]=false;
       state = 'fullmap';
       renderFullMap();
       fullmapModal.classList.remove('hidden');
@@ -1075,6 +1124,7 @@
 
   function togglePause() {
     if (state === 'playing') {
+      for (const key in input) input[key]=false;
       state = 'paused';
       pauseModal.classList.remove('hidden');
     } else if (state === 'paused') {
@@ -1118,6 +1168,7 @@
   document.getElementById('btn-mute').addEventListener('click', (e) => {
     e.currentTarget.blur();
     Sound.setMuted(!Sound.muted);
+    document.getElementById('menu-audio').classList.toggle('off', Sound.muted);
     e.currentTarget.textContent = Sound.muted ? '🔇' : '🔊';
   });
 
@@ -1131,6 +1182,7 @@
     const activePointers = new Set();
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      el.setPointerCapture(e.pointerId);
       activePointers.add(e.pointerId);
       input[key] = true;
     });
@@ -1143,6 +1195,7 @@
     el.addEventListener('pointercancel', release);
     el.addEventListener('pointerleave', release);
   };
+  bindTouch('slot-nitro', 'nitro');
   bindTouch('touch-left', 'left');
   bindTouch('touch-right', 'right');
   bindTouch('touch-gas', 'up');

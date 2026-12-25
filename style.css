@@ -440,131 +440,6 @@ html, body {
   padding: 16px;
 }
 
-.start-card {
-  width: 100%;
-  max-width: 760px;
-  background: #1f1916;
-  border: 1px solid rgba(217, 107, 82, 0.4);
-  border-radius: 22px;
-  overflow: hidden;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.7);
-}
-
-.start-banner {
-  padding: 28px 32px 22px;
-  background: linear-gradient(135deg, #4a1f18 0%, #2b1815 55%, #1f1916 100%);
-  border-bottom: 1px solid rgba(246, 227, 197, 0.1);
-}
-
-.start-badge-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.city-tag {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: var(--sandstone);
-  background: rgba(217, 107, 82, 0.25);
-  border: 1px solid rgba(217, 107, 82, 0.5);
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
-.best-tag {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--turmeric);
-}
-
-.start-banner h1 {
-  font-size: 44px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-}
-
-.accent-terracotta {
-  color: var(--terracotta-bright);
-}
-
-.subtitle {
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-muted);
-  max-width: 620px;
-}
-
-.rider-select-section {
-  padding: 20px 32px 14px;
-}
-
-.rider-select-section h2 {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--text-muted);
-  margin-bottom: 12px;
-}
-
-.rider-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-
-.rider-card {
-  text-align: left;
-  background: rgba(255, 255, 255, 0.04);
-  border: 2px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 12px;
-  color: var(--text-main);
-  cursor: pointer;
-  transition: transform 0.12s, border-color 0.15s, background 0.15s;
-}
-
-.rider-card:hover {
-  transform: translateY(-2px);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.rider-card.selected {
-  border-color: var(--turmeric);
-  background: rgba(245, 197, 24, 0.1);
-}
-
-.rider-color-bar {
-  height: 5px;
-  width: 36px;
-  border-radius: 999px;
-  margin-bottom: 10px;
-}
-
-.rider-name {
-  font-weight: 900;
-  font-size: 15px;
-  letter-spacing: 0.04em;
-}
-
-.rider-tagline {
-  font-size: 12px;
-  color: var(--sandstone);
-  margin-top: 2px;
-}
-
-.rider-stats {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-top: 8px;
-  line-height: 1.4;
-}
-
 .controls-strip {
   margin: 4px 32px 18px;
   padding: 10px 14px;
@@ -883,31 +758,6 @@ html, body {
 }
 
 @media (max-width: 680px) {
-  .start-banner {
-    padding: 18px 20px 14px;
-  }
-  .start-banner h1 {
-    font-size: 30px;
-  }
-  .rider-select-section {
-    padding: 14px 20px 10px;
-  }
-  .rider-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-  }
-  .device-mode-section {
-    margin: 4px 20px 10px;
-  }
-  .controls-strip {
-    margin: 4px 20px 12px;
-    font-size: 11px;
-    gap: 8px;
-  }
-  .primary-cta {
-    width: calc(100% - 40px);
-    margin-bottom: 18px;
-  }
   .hud-top-left {
     width: 176px;
     top: 10px;
@@ -1044,3 +894,128 @@ html, body {
 }
 
 
+
+@font-face{font-family:Anton;src:url(assets/anton.ttf)}
+#start-screen{
+  --ink:#221822;--paper:#fff3d4;--gold:#ffcd20;
+  position:fixed;inset:0;z-index:30;color:var(--paper);
+  background:#429a9b url(assets/jaipur.png) 60% center/cover no-repeat;
+  font: min(1vw,1.7vh) Anton,sans-serif;
+}
+#start-screen svg{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#start-screen button{cursor:pointer;font:inherit;color:inherit;transition:transform .14s}
+#start-screen button:hover{transform:scale(1.05);filter:brightness(110%)}
+#start-screen button:active{transform:translateY(3px)}
+.record,#start-screen nav{position:absolute;top:3.6%;display:flex;gap:.65em;align-items:center}
+.record,#start-screen nav button,.garage,#btn-start-game{border:.19em solid var(--ink);background:var(--ink);box-shadow:0 .2em 0 var(--ink);border-radius:.55em}
+.record{left:3%;font-size:max(15px,1.2em);padding:.4em .85em;letter-spacing:.05em}
+#start-screen .record svg{color:var(--gold);width:1.32em;height:1.32em}
+#start-screen nav{right:3%;font-size:max(21px,1.65em)}
+#start-screen nav button{width:2em;height:2em;display:grid;place-items:center;border-radius:50%;background:var(--paper);color:var(--ink);border-width:.14em;box-shadow:0 .12em var(--ink)}
+#menu-audio.off .waves{display:none}
+#menu-audio.off:after{content:'';position:absolute;width:1.4em;height:3px;background:#e33726;transform:rotate(-45deg)}
+#start-screen main{position:absolute;top:52%;left:23%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1.45em}
+#start-screen h1{display:grid;justify-items:center;transform:rotate(-6deg) skew(-8deg);margin-bottom:2em;font:inherit}
+#start-screen h1 span{font-size:9.4em;line-height:1.02;letter-spacing:-.026em;-webkit-text-stroke:.09em var(--ink);paint-order:stroke fill;text-shadow:-.04em .075em var(--ink),-.07em .09em var(--ink)}
+#start-screen h1 span+span{font-size:12.4em;color:var(--gold)}
+#start-screen small{font-size:2.05em;background:#de4128;padding:.06em 1.1em;letter-spacing:.1em;border:.14em solid var(--ink);box-shadow:-.13em .15em var(--ink);transform:skew(-7deg);margin-top:.3em}
+.garage,#start-screen #btn-start-game{width:26em;height:5.8em;display:flex;align-items:center;justify-content:space-between;border-radius:.8em}
+.garage{background:#241d26;border:.22em solid #fff1d1;box-shadow:0 0 0 .24em var(--ink),0 .48em var(--ink);margin-top:.2em}
+.garage div{width:11.5em}
+.garage strong{font:2em/1.2 Anton;letter-spacing:.05em}
+.garage p{font:bold 1em/1.35 Arial;color:#e4d5cd}
+#start-screen .garage button{font:1.6em Arial;width:2.6em;height:100%;background:none;border:0}
+#start-screen .helmet{width:4.4em;height:4.4em;color:var(--gold);stroke:#100e15}
+#start-screen #btn-start-game{justify-content:center;font:2.65em Anton;width:10em;height:2.18em;letter-spacing:.04em;gap:.45em;color:var(--ink);background:linear-gradient(#ffdf39,#ffbb0c);border:.13em solid;box-shadow:inset 0 .08em #ffed8e,inset 0 -.12em #e98a09,0 .17em var(--ink);border-radius:.35em}
+#btn-start-game svg{max-width:.8em}
+#guide{margin:auto;background:var(--ink);color:var(--paper);padding:26px;border:3px solid;border-radius:18px;font:16px/1.5 Arial;width:min(92vw,460px)}
+#guide::backdrop{background:#18111abc}
+#guide h2{font:32px Anton;color:var(--gold)}
+#guide p,#guide .device-mode-pills{margin:15px auto}
+#guide p:last-child{font-size:12px;margin-bottom:0}
+#guide a{color:inherit}
+#guide .controls-strip{display:grid;grid-template-columns:1fr 1fr;font-size:14px}
+#guide #close-help{float:right;font-size:30px;border:none;background:none}
+@media(max-aspect-ratio:1/1){
+ #start-screen{background-position:73% top;background-size:auto 69%;font-size:min(1.6vw,1.04vh)}
+ #start-screen:before{content:'';position:absolute;inset:0;background:linear-gradient(transparent 43%,#211721 69%)}
+ #start-screen main{left:50%;top:auto;bottom:5%;transform:translateX(-50%);gap:2.6em}
+ #start-screen h1{margin-bottom:1.5em;font-size:1.06em}
+ .garage{font-size:1.6em}
+ #start-screen #btn-start-game{font-size:4.2em}
+}
+
+/* Keep the middle of the road and both thumb zones clear. */
+#hud {font-family:Arial,sans-serif}
+.hud-panel,.minimap-wrapper{background:#201924ed;border:2px solid #ffedc673;box-shadow:0 4px 0 #21182180;backdrop-filter:none}
+.hud-order-card{border-top:4px solid #ffcc25}
+.order-title{font:19px Anton;letter-spacing:.025em}
+.meme-banner{text-align:center;font:17px Anton;max-width:49%;top:155px}
+#minimap-canvas{width:174px;height:174px}
+.hud-quick-buttons{gap:4px}
+.hud-top-left{transform:scale(.87);transform-origin:left top}
+.hud-arsenal{bottom:12px;padding:5px 8px}
+.slot-icon{margin:0}
+#hud .arsenal-slot{touch-action:none}
+#hud:has(.touch-controls:not(.hidden)) .slot-key{display:none}
+#hud:has(.touch-controls:not(.hidden)) .kalesh-feed{display:none}
+@media (max-width:960px){
+ .kalesh-feed{display:none}
+ #minimap-canvas{width:146px;height:146px}
+ .stat-box{padding:4px}
+ .hud-top-left{transform:scale(.8)}
+ .hud-order-card{width:34vw;min-width:220px}
+ .order-status-pill,.order-holder{font-size:9px;padding:2px 4px}
+}
+@media(max-width:730px),(max-height:520px){
+ .hud-top-left{left:8px;top:8px;padding:6px;width:200px}
+ .stat-row,.rider-badge{margin-bottom:4px}
+ .hud-order-card{top:8px;padding:6px 8px}
+ .order-title{font-size:15px}
+ .order-route,.order-reward-row{font-size:10px}
+ .order-reward-row{margin-top:3px;padding-top:3px}
+ .hud-top-right{right:8px;top:8px;gap:4px}
+ .minimap-wrapper{width:100px}
+ #minimap-canvas{width:96px;height:96px}
+ .minimap-footer,.slot-key,.order-holder,#btn-fullmap{display:none}
+ .hud-quick-buttons .icon-btn{width:30px;height:29px;font-size:14px}
+ .touch-btn,.touch-btn.gas{height:54px;min-width:0;width:min(16vw,68px);padding:0;font-size:11px}
+ .touch-controls{left:7px;right:7px;bottom:85px}
+ .touch-dpad,.touch-pedals{gap:5px}
+ .hud-arsenal{gap:4px}
+ .arsenal-slot{min-width:61px;padding:4px}
+ .slot-name{font-size:9px}
+ .meme-banner{font-size:12px;padding:5px 10px;top:110px}
+}
+@media(max-width:600px) and (orientation:portrait){
+ .hud-order-card{left:8px;transform:none;min-width:0;width:calc(100vw - 124px);max-width:none}
+ .hud-top-left{top:113px;transform:scale(.78)}
+ .hud-top-right{max-width:104px}
+ .hud-quick-buttons{display:grid;grid-template-columns:repeat(2,36px)}
+ .hud-quick-buttons .icon-btn{width:36px;height:36px}
+ .meme-banner{top:235px;width:86%;max-width:none}
+ .hud-arsenal{bottom:12px}
+ .speed-pill{margin-top:2px}
+ .dialog-actions{flex-wrap:wrap}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .touch-controls{bottom:12px}
+ .hud-arsenal{transform:translateX(-50%) scale(.8);transform-origin:bottom}
+ .hud-top-left{transform:scale(.65)}
+ .hud-order-card{transform:translateX(-50%) scale(.82);transform-origin:top}
+ .meme-banner{top:94px}
+ .minimap-wrapper{width:84px}
+ #minimap-canvas{width:80px;height:80px}
+ .hud:has(.touch-controls:not(.hidden)) #slot-nitro{display:none}
+ .hud-quick-buttons{gap:2px}
+ .hud-quick-buttons .icon-btn{width:27px}
+ .record,#start-screen nav{top:2%;font-size:14px}
+}
+#guide .controls-strip{margin:0}
+#guide .mode-pill.selected{color:#251921;background:#ffce28}
+@media(max-width:960px){
+ .stat-label{font-size:8px}
+ .stat-row{gap:3px;grid-template-columns:1fr 1fr 1fr}
+ .stat-box{padding:4px 2px}
+ .dialog-card,.fullmap-card{max-height:93dvh;overflow:auto}
+}

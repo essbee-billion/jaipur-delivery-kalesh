@@ -6,7 +6,11 @@
       this.muted = false;
       this.engineOsc = null;
       this.engineGain = null;
-      this.lastVoiceAt = 0;
+      this.lastVoiceAt = -Infinity;
+      this.ready = Promise.all(['commentary','bazaar'].map(async id => {
+        const data = await fetch('assets/' + id + '.mp3').then(r => r.arrayBuffer());
+        this[id] = await new OfflineAudioContext(1,1,44100).decodeAudioData(data);
+      })).catch(() => {});
     }
 
     init() {
@@ -32,10 +36,26 @@
       filter.connect(this.engineGain);
       this.engineGain.connect(this.ctx.destination);
       this.engineOsc.start();
+      this.pulse = this.ctx.createOscillator();
+      this.pulse.type = 'triangle';
+      this.pulse.connect(filter);
+      this.pulse.start();
+      this.bed = this.ctx.createGain();
+      this.bed.gain.value = 0;
+      this.bed.connect(this.ctx.destination);
+      this.ready.then(() => {
+        if (!this.bazaar) return;
+        const traffic = this.ctx.createBufferSource();
+        traffic.buffer = this.bazaar;
+        traffic.loop = true;
+        traffic.connect(this.bed);
+        traffic.start();
+      });
     }
 
     setMuted(m) {
       this.muted = m;
+      if (m) this.updateEngine(0,false);
       if (this.engineGain && this.ctx) {
         this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       }
@@ -44,33 +64,82 @@
       } catch (_) {}
     }
 
-    speakMeme(line, pitch = 1.05, rate = 1.15) {
-      if (this.muted) return;
+    // Each isolated line has a 3.5s slot in the local voice recording.
+    speakMeme(index) {
       const now = performance.now();
-      if (now - this.lastVoiceAt < 1800) return;
+      if (!this.ctx || this.muted || (index && now - this.lastVoiceAt < 3100)) return;
       this.lastVoiceAt = now;
-      try {
-        if (!('speechSynthesis' in window)) return;
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(line);
-        utter.lang = 'en-IN';
-        utter.pitch = pitch;
-        utter.rate = rate;
-        utter.volume = 0.85;
-        window.speechSynthesis.speak(utter);
-      } catch (_) {}
+      this.voice?.stop();
+      if (this.commentary) {
+        this.voice = this.ctx.createBufferSource();
+        this.voice.buffer = this.commentary;
+        this.voice.connect(this.ctx.destination);
+        this.voice.start(0, index * 3.5, 3.42);
+      } else if (window.speechSynthesis) {
+        const lines = ["पधारो म्हारे जयपुर! चल भाई, रेस शुरू!","भाई, सड़क है, बैटल रॉयल नहीं!","ये ले, हवाई चप्पल!","पार्सल मिल गया, अब भाग!","अरे, ऑर्डर ले गया वो!","पैसे आ गए! अब होगी पार्टी!","चाय पी, रॉकेट बन!","अरे भाई भाई भाई!","कचौरी ठंडी हो जाएगी यार!","उड़ता हुआ जयपुर!"];
+        const line = new SpeechSynthesisUtterance(lines[index]);
+        line.lang = 'hi-IN';
+        speechSynthesis.cancel();
+        speechSynthesis.speak(line);
+      }
     }
 
     updateEngine(speedRatio, active) {
       if (!this.ctx || !this.engineOsc || !this.engineGain) return;
+      if (this.active !== (active && !this.muted)) {
+        this.active = active && !this.muted;
+        this.bed.gain.setTargetAtTime(this.active ? 0.27 : 0, this.ctx.currentTime, 0.12);
+        if (!this.active) {
+          this.voice?.stop();
+          window.speechSynthesis?.cancel();
+        }
+      }
       if (this.muted || !active) {
         this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
         return;
       }
       const freq = 52 + Math.min(1.5, speedRatio) * 90;
       const vol = 0.016 + Math.min(1, speedRatio) * 0.026;
+      this.pulse.frequency.setTargetAtTime(freq*.503,this.ctx.currentTime,.08);
       this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.06);
       this.engineGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.06);
+    }
+
+    // Air rush on boost and a short tyre squeal on hard braking.
+    roadEffects(speed, nitro, braking) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      if (nitro && !this.boosting) {
+        const source = this.ctx.createBufferSource();
+        const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate*.55), this.ctx.sampleRate);
+        const data=buffer.getChannelData(0);
+        for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+        source.buffer=buffer;
+        const filter=this.ctx.createBiquadFilter();
+        filter.type='bandpass';
+        filter.frequency.setValueAtTime(340,now);
+        filter.frequency.exponentialRampToValueAtTime(3200,now+.47);
+        const gain=this.ctx.createGain();
+        gain.gain.setValueAtTime(.001,now);
+        gain.gain.exponentialRampToValueAtTime(.27,now+.11);
+        gain.gain.exponentialRampToValueAtTime(.001,now+.54);
+        source.connect(filter).connect(gain).connect(this.ctx.destination);
+        source.start(now);
+        this.speakMeme(6);
+      }
+      if(braking && !this.braking && speed>215){
+        const osc=this.ctx.createOscillator(),gain=this.ctx.createGain();
+        osc.type='triangle';
+        osc.frequency.setValueAtTime(1150,now);
+        osc.frequency.linearRampToValueAtTime(820,now+.18);
+        gain.gain.setValueAtTime(.038,now);
+        gain.gain.exponentialRampToValueAtTime(.001,now+.22);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now+.23);
+      }
+      this.boosting=nitro;
+      this.braking=braking;
     }
 
     playHorn() {
@@ -129,7 +198,7 @@
       src.connect(gain);
       gain.connect(this.ctx.destination);
       src.start(now);
-      this.speakMeme('Chappal mara bhai!', 1.25, 1.25);
+      this.speakMeme(2);
     }
 
     playExplosion() {
@@ -157,7 +226,7 @@
       filter.connect(gain);
       gain.connect(this.ctx.destination);
       noise.start(now);
-      this.speakMeme('Maaro mereko maaro!', 1.15, 1.2);
+      this.speakMeme(7);
     }
 
     playKesari() {
@@ -175,7 +244,7 @@
         osc.start(now + i * 0.06);
         osc.stop(now + i * 0.06 + 0.3);
       });
-      this.speakMeme('Bolo Zubaan Kesari!', 0.9, 1.05);
+      this.speakMeme(7);
     }
 
     playUdta() {
@@ -193,7 +262,7 @@
         osc.start(now + i * 0.055);
         osc.stop(now + i * 0.055 + 0.27);
       });
-      this.speakMeme('Udta hi phirun!', 1.2, 1.1);
+      this.speakMeme(9);
     }
 
     playAlert() {
@@ -211,7 +280,7 @@
         osc.start(now + i * 0.08);
         osc.stop(now + i * 0.08 + 0.08);
       });
-      this.speakMeme('O my god bro! Parcel chori ho gaya!', 1.15, 1.2);
+      this.speakMeme(4);
     }
 
     playCash() {
@@ -229,7 +298,7 @@
         osc.start(now + i * 0.055);
         osc.stop(now + i * 0.055 + 0.26);
       });
-      this.speakMeme('Arre wah! Payment received!', 1.1, 1.15);
+      this.speakMeme(5);
     }
 
     playCrash() {
